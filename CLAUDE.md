@@ -35,7 +35,7 @@ web/          FastAPI + HTMX web UI
 | DB exports | `/backup/exports/` |
 | Logs | `/var/log/fsbackup/` (`LOG_DIR`; fsbackup:fsbackup 0750) |
 | Log rotation | `/etc/logrotate.d/fsbackup` (from `conf/logrotate.fsbackup`) |
-| Node exporter metrics | `/var/lib/node_exporter/textfile_collector/` |
+| Node exporter metrics | `/var/lib/prometheus/node-exporter/` (`NODEEXP_DIR`; `root:nodeexp_txt` 3775 + ACL `u:fsbackup:rwx`) |
 | Sudoers drop-in | `/etc/sudoers.d/fsbackup-zfs-destroy` |
 
 **ZFS dataset layout:** `backup/snapshots/<class>/<target>`
@@ -50,6 +50,7 @@ web/          FastAPI + HTMX web UI
 ```bash
 SNAPSHOT_ROOT="/backup/snapshots"   # ZFS dataset root = strip leading /
 LOG_DIR="/var/log/fsbackup"         # log files; default when unset
+NODEEXP_DIR="/var/lib/prometheus/node-exporter"  # textfile collector dir; default when unset
 CLASS1_DAILY_SCHEDULE="*-*-* 01:49:00"
 CLASS1_WEEKLY_SCHEDULE="Mon *-*-* 02:00:00"
 CLASS1_MONTHLY_SCHEDULE="*-*-01 02:00:00"
@@ -61,6 +62,9 @@ S3_BUCKET="fsbackup-snapshots-SUFFIX"
 
 Scripts source this with: `. /etc/fsbackup/fsbackup.conf`, then `LOG_DIR="${LOG_DIR:-/var/log/fsbackup}"`.
 The web UI reads `LOG_DIR` by parsing the file as text (`_resolve_log_dir()` in `web/main.py`; env `FSBACKUP_LOG_DIR` overrides), so it must be a literal path.
+Same for `NODEEXP_DIR` (`_resolve_prom_dir()`; env `PROM_DIR` overrides). Scripts default it with `NODEEXP_DIR="${NODEEXP_DIR:-/var/lib/prometheus/node-exporter}"`;
+`set -e` scripts (`fs-db-export.sh`, `fs-trust-host.sh`) read just that key from the conf in a subshell.
+The default is the Debian/Ubuntu `prometheus-node-exporter` dir, which the packaged collectors (apt, smartmon, nvme) also write as root via `sponge` — it follows a symlink at its output name, so the dir must keep its sticky bit (installer + `utils/fs-nodeexp-fix.sh` set 3775).
 
 ---
 
@@ -161,7 +165,7 @@ The `fsbackup` user runs most services. Exceptions:
   Never `>>"$LOG_FILE"` directly — the helpers keep the job running if LOG_DIR is unwritable, and drop to fsbackup for the write when run as root.
 - Prometheus metrics: write `.prom` files to node exporter textfile dir, then `mv` atomically
 - Prom file permissions: `chgrp nodeexp_txt ... 2>/dev/null || true` + `chmod 0644`
-- Reading a `.prom` file back (runner counters, doctor's scrub check): the textfile dir is writable by fsbackup and the `nodeexp_txt` group with no sticky bit, so the contents are untrusted. Read only a regular, non-symlink file under `timeout`; accept only exact `metric{labels} <number>` lines with labels matching the ID charset; never let a read value reach `$(( ))` unvalidated (bash evaluates `a[$(cmd)]` there) and use `10#` for integers; write with `mv -fT` (#121).
+- Reading a `.prom` file back (runner counters, doctor's scrub check): the textfile dir is writable by fsbackup and the `nodeexp_txt` group (sticky where fs-install.sh or fs-nodeexp-fix.sh set it up; don't count on it), so the contents are untrusted. Read only a regular, non-symlink file under `timeout`; accept only exact `metric{labels} <number>` lines with labels matching the ID charset; never let a read value reach `$(( ))` unvalidated (bash evaluates `a[$(cmd)]` there) and use `10#` for integers; write with `mv -fT` (#121).
 - AWS CLI calls use `--profile fsbackup`
 
 ---

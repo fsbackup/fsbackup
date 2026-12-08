@@ -20,7 +20,9 @@ CONF_DIR="/etc/fsbackup"
 STATE_DIR="/var/lib/fsbackup"
 # Pre-#113 log location; migrated to LOG_DIR (from fsbackup.conf) in step 4.
 OLD_LOG_DIR="${STATE_DIR}/log"
-NODEEXP_DIR="/var/lib/node_exporter/textfile_collector"
+# Prometheus textfile dir when fsbackup.conf has no NODEEXP_DIR (the
+# Debian/Ubuntu prometheus-node-exporter package's); resolved in step 4.
+DEFAULT_NODEEXP_DIR="/var/lib/prometheus/node-exporter"
 FSBACKUP_USER="fsbackup"
 FSBACKUP_UID=993
 
@@ -126,7 +128,7 @@ echo
 # 4. Config skeleton
 # ---------------------------------------------------------------------------
 info "Setting up ${CONF_DIR}..."
-mkdir -p "$CONF_DIR" "$STATE_DIR/.ssh" "$STATE_DIR/.aws" "$NODEEXP_DIR"
+mkdir -p "$CONF_DIR" "$STATE_DIR/.ssh" "$STATE_DIR/.aws"
 chown -R "${FSBACKUP_USER}:${FSBACKUP_USER}" "$STATE_DIR"
 
 if [[ ! -f "${CONF_DIR}/fsbackup.conf" ]]; then
@@ -150,11 +152,48 @@ fi
 setfacl -m "u:${FSBACKUP_USER}:rwx" "$CONF_DIR" 2>/dev/null || true
 chmod +t "$CONF_DIR"
 
-# Prometheus textfile dir
-chgrp nodeexp_txt "$NODEEXP_DIR" 2>/dev/null || true
-chmod 0775 "$NODEEXP_DIR" 2>/dev/null || true
-setfacl -m "u:${FSBACKUP_USER}:rwx" "$NODEEXP_DIR" 2>/dev/null || true
 ok "Config skeleton ready"
+
+# Prometheus textfile collector dir: NODEEXP_DIR from fsbackup.conf, or the
+# Debian/Ubuntu package's directory. Validated like LOG_DIR below, since the
+# owner and mode of whatever it names get changed here.
+NODEEXP_DIR="$(NODEEXP_DIR=""; . "${CONF_DIR}/fsbackup.conf" >/dev/null 2>&1; echo "${NODEEXP_DIR:-$DEFAULT_NODEEXP_DIR}")"
+NODEEXP_DIR="${NODEEXP_DIR%/}"
+[[ "$NODEEXP_DIR" =~ ^/[A-Za-z0-9._/-]+$ && "$NODEEXP_DIR" != *..* ]] || \
+    die "NODEEXP_DIR='${NODEEXP_DIR}' in ${CONF_DIR}/fsbackup.conf must be an absolute path of [A-Za-z0-9._/-]"
+case "$NODEEXP_DIR" in
+    /var|/var/lib|/var/log|/var/lib/prometheus|/etc|/opt|/tmp|/home|/root|/usr|/srv|"$STATE_DIR"|"$CONF_DIR")
+        die "NODEEXP_DIR='${NODEEXP_DIR}' must be a dedicated directory (e.g. ${DEFAULT_NODEEXP_DIR}), not ${NODEEXP_DIR} itself" ;;
+esac
+# Root-owned, sticky: fsbackup (via the nodeexp_txt group, or the ACL where
+# that group doesn't exist) can add files and replace its own, but can't
+# delete or rename anyone else's. The packaged collectors (apt, smartmon,
+# nvme) write here as root with `sponge`, which writes through a symlink at
+# its output name, so without +t a group member could swap apt.prom for a
+# link and have root overwrite any file. setfacl after chmod (chmod resets
+# the ACL mask).
+install -d -m 0755 "$NODEEXP_DIR" || die "cannot create ${NODEEXP_DIR}"
+if getent group nodeexp_txt >/dev/null; then
+    NODEEXP_GROUP="nodeexp_txt"; NODEEXP_MODE="3775"
+else
+    NODEEXP_GROUP="root";        NODEEXP_MODE="1755"
+fi
+chown "root:${NODEEXP_GROUP}" "$NODEEXP_DIR"
+chmod "$NODEEXP_MODE" "$NODEEXP_DIR"
+setfacl -m "u:${FSBACKUP_USER}:rwx" "$NODEEXP_DIR" 2>/dev/null || \
+    warn "setfacl failed on ${NODEEXP_DIR}: ${FSBACKUP_USER} may not be able to write metrics"
+# A package-owned dir (prometheus-node-exporter ships the default one):
+# record the owner and mode with dpkg, so a reinstall doesn't put back
+# root:root 0755.
+if command -v dpkg-statoverride >/dev/null && dpkg -S "$NODEEXP_DIR" >/dev/null 2>&1; then
+    if dpkg-statoverride --list "$NODEEXP_DIR" >/dev/null; then
+        warn "dpkg-statoverride for ${NODEEXP_DIR} already set ($(dpkg-statoverride --list "$NODEEXP_DIR")); left as is"
+    else
+        dpkg-statoverride --add root "$NODEEXP_GROUP" "$NODEEXP_MODE" "$NODEEXP_DIR" || \
+            warn "dpkg-statoverride failed for ${NODEEXP_DIR}"
+    fi
+fi
+ok "Metrics dir: ${NODEEXP_DIR} (root:${NODEEXP_GROUP} ${NODEEXP_MODE})"
 
 # Log dir: LOG_DIR from fsbackup.conf (default /var/log/fsbackup), owned by
 # fsbackup, 0750. The web UI (fsbackup group) reads it.

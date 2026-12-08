@@ -262,7 +262,7 @@ Output:
   `fsbackup_scrub_success == 0` or on `time() - fsbackup_scrub_last_success_seconds > 35*86400`.
 
 ```bash
-cat /var/lib/node_exporter/textfile_collector/fsbackup_scrub.prom
+cat /var/lib/prometheus/node-exporter/fsbackup_scrub.prom   # NODEEXP_DIR in fsbackup.conf
 ```
 
 ### When the scrub check fails

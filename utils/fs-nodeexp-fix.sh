@@ -1,9 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DIR="/var/lib/node_exporter/textfile_collector"
+# Textfile collector dir: NODEEXP_DIR from fsbackup.conf, else the default.
+DIR="$(NODEEXP_DIR=""; . /etc/fsbackup/fsbackup.conf >/dev/null 2>&1; echo "${NODEEXP_DIR:-}")" || true
+DIR="${DIR:-/var/lib/prometheus/node-exporter}"
 GROUP="nodeexp_txt"
-SERVICE_USER="node_exporter"
+# The exporter: the Debian/Ubuntu package's unit if installed, else a
+# hand-rolled node_exporter.service. Its user comes from the unit.
+if systemctl cat prometheus-node-exporter.service >/dev/null 2>&1; then
+  SERVICE="prometheus-node-exporter"
+else
+  SERVICE="node_exporter"
+fi
+SERVICE_USER="$(systemctl show -p User --value "$SERVICE" 2>/dev/null || true)"
+SERVICE_USER="${SERVICE_USER:-$SERVICE}"
 WEB_USER=""
 
 log() {
@@ -21,7 +31,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-log "Starting node_exporter textfile collector repair"
+log "Starting node_exporter textfile collector repair: $DIR (service $SERVICE, user $SERVICE_USER)"
 
 # ---- sanity checks ----
 id "$SERVICE_USER" >/dev/null 2>&1 || {
@@ -49,9 +59,12 @@ else
 fi
 
 # ---- directory permissions ----
+# Sticky (3775): group members can't delete or rename each other's files, or
+# root's. The packaged collectors write here as root with sponge, which
+# follows a symlink at its output name (see fs-install.sh).
 log "Fixing directory ownership and permissions"
 chown root:"$GROUP" "$DIR"
-chmod 2775 "$DIR"
+chmod 3775 "$DIR"
 
 # ---- ACLs (explicit + defaults) ----
 log "Applying ACLs"
@@ -88,8 +101,8 @@ fi
 
 # ---- restart if required ----
 if [[ "$NEED_RESTART" -eq 1 ]]; then
-  log "Restarting node_exporter"
-  systemctl restart node_exporter
+  log "Restarting $SERVICE"
+  systemctl restart "$SERVICE"
 else
   log "Restart not required"
 fi

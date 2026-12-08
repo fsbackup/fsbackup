@@ -118,7 +118,8 @@ Credentials and container details live in per-database `.env` files under
 ## Prometheus metrics
 
 All scripts write `.prom` files to the node_exporter textfile collector directory
-(`/var/lib/node_exporter/textfile_collector/`), picked up on the next scrape.
+(`NODEEXP_DIR` in `fsbackup.conf`, default `/var/lib/prometheus/node-exporter/`),
+picked up on the next scrape.
 
 **Runner metrics** (`fsbackup_runner_<class>.prom`):
 

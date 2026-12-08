@@ -44,7 +44,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 log_init retention
-NODEEXP_DIR="/var/lib/node_exporter/textfile_collector"
+NODEEXP_DIR="${NODEEXP_DIR:-/var/lib/prometheus/node-exporter}"   # textfile collector dir (fsbackup.conf)
 PROM_OUT="${NODEEXP_DIR}/fsbackup_retention.prom"
 
 exec 9>/run/lock/fsbackup-retention.lock

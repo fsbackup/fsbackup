@@ -359,7 +359,7 @@ Weekly and monthly runner instances fire on the configured day/date (Monday for 
 
 ## Prometheus metrics
 
-All metrics are written as textfile collector `.prom` files to `/var/lib/node_exporter/textfile_collector/` and scraped by node_exporter. All metrics are type `gauge` unless noted.
+All metrics are written as textfile collector `.prom` files to `NODEEXP_DIR` (set in `fsbackup.conf`; default `/var/lib/prometheus/node-exporter/`, the directory the Debian/Ubuntu `prometheus-node-exporter` package reads) and scraped by node_exporter. All metrics are type `gauge` unless noted.
 
 ### Snapshot metrics (`fs-runner.sh`)
 

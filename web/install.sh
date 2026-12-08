@@ -54,8 +54,10 @@ setfacl -m "u:${WEB_USER}:rwx" "$CONF_DIR" 2>/dev/null && \
 # fsbackup.conf (sourced by root-run scripts) — see fs-install.sh / #105
 chmod +t "$CONF_DIR"
 
-# ACL: Prometheus textfile dir
-NODEEXP_DIR="/var/lib/node_exporter/textfile_collector"
+# ACL: Prometheus textfile dir (NODEEXP_DIR from fsbackup.conf; the web UI
+# reads the same key — see _resolve_prom_dir() in main.py)
+NODEEXP_DIR="$(NODEEXP_DIR=""; . "${CONF_DIR}/fsbackup.conf" >/dev/null 2>&1; echo "${NODEEXP_DIR:-}")"
+NODEEXP_DIR="${NODEEXP_DIR:-/var/lib/prometheus/node-exporter}"
 setfacl -m "u:${WEB_USER}:rwx" "$NODEEXP_DIR" 2>/dev/null && \
     ok "${NODEEXP_DIR} ACL set for ${WEB_USER}"
 

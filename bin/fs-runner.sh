@@ -24,7 +24,8 @@ LOG_DIR="${LOG_DIR:-/var/log/fsbackup}"
 
 CONFIG_FILE="/etc/fsbackup/targets.yml"
 # LOG_FILE is set by log_init after --class is parsed (backup-<class>.log)
-NODE_TEXTFILE_DIR="/var/lib/node_exporter/textfile_collector"
+# Node exporter textfile collector dir: NODEEXP_DIR from fsbackup.conf
+NODEEXP_DIR="${NODEEXP_DIR:-/var/lib/prometheus/node-exporter}"
 
 BACKUP_SSH_USER="backup"
 
@@ -60,7 +61,7 @@ valid_name "$CLASS" || { echo "fs-runner: invalid --class: $CLASS" >&2; exit 2; 
 [[ -z "$TARGET_FILTER" ]] || valid_name "$TARGET_FILTER" || { echo "fs-runner: invalid --target: $TARGET_FILTER" >&2; exit 2; }
 log_init "backup-${CLASS}"
 
-PROM_FILE="${NODE_TEXTFILE_DIR}/fsbackup_runner_${CLASS}.prom"
+PROM_FILE="${NODEEXP_DIR}/fsbackup_runner_${CLASS}.prom"
 NOW_EPOCH="$(date +%s)"
 RUN_SCOPE_FULL=1
 [[ -n "$TARGET_FILTER" ]] && RUN_SCOPE_FULL=0
