@@ -16,12 +16,11 @@ BACKUP_SSH_USER="backup"
 
 CLASS=""
 
-NODEEXP_DIR="/var/lib/node_exporter/textfile_collector"
-NODEEXP_METRIC="${NODEEXP_DIR}/fsbackup_nodeexp_health.prom"
-ORPHAN_METRIC="${NODEEXP_DIR}/fsbackup_orphans.prom"
-
 . /etc/fsbackup/fsbackup.conf
 LOG_DIR="${LOG_DIR:-/var/log/fsbackup}"
+NODEEXP_DIR="${NODEEXP_DIR:-/var/lib/prometheus/node-exporter}"   # textfile collector dir
+NODEEXP_METRIC="${NODEEXP_DIR}/fsbackup_nodeexp_health.prom"
+ORPHAN_METRIC="${NODEEXP_DIR}/fsbackup_orphans.prom"
 . "$(dirname "$(readlink -f "$0")")/../lib/log.sh" || { echo "fs-doctor: cannot load lib/log.sh" >&2; exit 2; }
 PRIMARY_SNAPSHOT_ROOT="${SNAPSHOT_ROOT:-/backup/snapshots}"
 

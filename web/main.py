@@ -40,9 +40,9 @@ from starlette.middleware.sessions import SessionMiddleware
 SNAPSHOT_ROOT = Path(os.environ.get("SNAPSHOT_ROOT", "/backup/snapshots"))
 TARGETS_FILE  = Path(os.environ.get("TARGETS_FILE",  "/etc/fsbackup/targets.yml"))
 SCRIPTS_DIR   = Path(os.environ.get("SCRIPTS_DIR",   "/opt/fsbackup"))
-PROM_DIR      = Path(os.environ.get("PROM_DIR",      "/var/lib/node_exporter/textfile_collector"))
 FSBACKUP_CONF = Path("/etc/fsbackup/fsbackup.conf")
-_DEFAULT_LOG_DIR = "/var/log/fsbackup"
+_DEFAULT_LOG_DIR  = "/var/log/fsbackup"
+_DEFAULT_PROM_DIR = "/var/lib/prometheus/node-exporter"
 
 
 def _conf_value(conf_path: Path, key: str) -> str | None:
@@ -73,23 +73,42 @@ def _conf_value(conf_path: Path, key: str) -> str | None:
     return value
 
 
+def _conf_path_value(conf_path: Path, key: str) -> Path | None:
+    """key from fsbackup.conf (text parse, see _conf_value) if it is a literal
+    absolute path, else None — a value using $VAR or `cmd` can't be resolved
+    without running the file."""
+    val = _conf_value(conf_path, key)
+    if val and val.startswith("/") and not any(c in val for c in "$`"):
+        return Path(val)
+    return None
+
+
 def _resolve_log_dir(conf_path: Path = FSBACKUP_CONF) -> Path:
     """Directory the job scripts write their logs to (#113), resolved once:
     1. env FSBACKUP_LOG_DIR, if set;
-    2. LOG_DIR from fsbackup.conf (text parse, see _conf_value) if it is a
-       literal absolute path — a value using $VAR or `cmd` can't be resolved
-       without running the file, so it falls through;
+    2. LOG_DIR from fsbackup.conf, if a literal absolute path;
     3. /var/log/fsbackup, the scripts' own default."""
     env = os.environ.get("FSBACKUP_LOG_DIR", "").strip()
     if env:
         return Path(env)
-    val = _conf_value(conf_path, "LOG_DIR")
-    if val and val.startswith("/") and not any(c in val for c in "$`"):
-        return Path(val)
-    return Path(_DEFAULT_LOG_DIR)
+    return _conf_path_value(conf_path, "LOG_DIR") or Path(_DEFAULT_LOG_DIR)
+
+
+def _resolve_prom_dir(conf_path: Path = FSBACKUP_CONF) -> Path:
+    """Node exporter textfile collector dir the job scripts write their .prom
+    files to, resolved once:
+    1. env PROM_DIR, if set;
+    2. NODEEXP_DIR from fsbackup.conf, if a literal absolute path;
+    3. /var/lib/prometheus/node-exporter, the scripts' own default (the
+       Debian/Ubuntu prometheus-node-exporter package's directory)."""
+    env = os.environ.get("PROM_DIR", "").strip()
+    if env:
+        return Path(env)
+    return _conf_path_value(conf_path, "NODEEXP_DIR") or Path(_DEFAULT_PROM_DIR)
 
 
 _LOG_DIR = _resolve_log_dir()
+PROM_DIR = _resolve_prom_dir()
 
 # Retention policy (days) per tier — used to compute expiration dates
 RETENTION = {
@@ -1097,6 +1116,7 @@ async def logs_page(
             "tab":          "live",
             "log_sections": _LOG_SECTIONS,
             "metrics":      _parse_prom_files(),
+            "prom_dir":     str(PROM_DIR),
         })
 
     found, dir_error = _history_scan()

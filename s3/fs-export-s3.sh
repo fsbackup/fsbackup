@@ -36,7 +36,7 @@ PRIMARY_SNAPSHOT_ROOT="${SNAPSHOT_ROOT:-/backup/snapshots}"
 ZFS_BASE="${PRIMARY_SNAPSHOT_ROOT#/}"   # e.g. backup/snapshots
 
 log_init s3-export
-NODEEXP_DIR="/var/lib/node_exporter/textfile_collector"
+NODEEXP_DIR="${NODEEXP_DIR:-/var/lib/prometheus/node-exporter}"   # textfile collector dir (fsbackup.conf)
 PROM_OUT="${NODEEXP_DIR}/fsbackup_s3.prom"
 PROM_TMP="$(mktemp)"
 ZFS_ERR_TMP="$(mktemp)"

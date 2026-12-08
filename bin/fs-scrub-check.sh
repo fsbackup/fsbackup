@@ -272,7 +272,7 @@ log_init scrub
 
 trap 'error scrub "interrupted by signal; a running scrub continues in the kernel (zpool status)"; exit 1' INT TERM
 
-NODEEXP_DIR="/var/lib/node_exporter/textfile_collector"
+NODEEXP_DIR="${NODEEXP_DIR:-/var/lib/prometheus/node-exporter}"   # textfile collector dir (fsbackup.conf)
 PROM_OUT="${NODEEXP_DIR}/fsbackup_scrub.prom"
 
 # /run, not /run/lock: /run/lock is world-writable, so another user could

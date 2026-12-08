@@ -41,7 +41,11 @@ sudo /home/<user>/fsbackup/bin/fs-install.sh
 3. Installs the scripts to `/opt/fsbackup` (via `rsync`, owned by `fsbackup`).
 4. Creates the config skeleton in `/etc/fsbackup` from the `.example` files, the
    log directory (`LOG_DIR`, default `/var/log/fsbackup`, `fsbackup:fsbackup` 0750)
-   and `/etc/logrotate.d/fsbackup`. Logs in the old location used by v2.2 and
+   and `/etc/logrotate.d/fsbackup`. Sets up the Prometheus textfile directory
+   (`NODEEXP_DIR`, default `/var/lib/prometheus/node-exporter`): root-owned and sticky
+   (`root:nodeexp_txt` 3775, or `root:root` 1755 without that group) plus an ACL for
+   `fsbackup`, recorded with `dpkg-statoverride` when a package owns it.
+   Logs in the old location used by v2.2 and
    earlier, `/var/lib/fsbackup/log/`, are moved there and the old directory is removed.
 5. Sets up ZFS delegation (`zfs allow`) and two sudoers drop-ins
    (`fsbackup-zfs-destroy`, `fsbackup-provision`).
@@ -133,6 +137,10 @@ If you prefer to install by hand, the steps mirror what `fs-install.sh` does:
    # LOG_DIR in fsbackup.conf (default /var/log/fsbackup)
    sudo install -d -o fsbackup -g fsbackup -m 0750 /var/log/fsbackup
    sudo install -m 0644 -o root -g root /opt/fsbackup/conf/logrotate.fsbackup /etc/logrotate.d/fsbackup
+   # NODEEXP_DIR in fsbackup.conf (default /var/lib/prometheus/node-exporter). Root-owned
+   # and sticky: the packaged collectors write there as root. fsbackup writes via the ACL.
+   sudo install -d -o root -g root -m 1755 /var/lib/prometheus/node-exporter
+   sudo setfacl -m u:fsbackup:rwx /var/lib/prometheus/node-exporter
    ```
 
 4. **ZFS delegation + sudoers** (dataset = `SNAPSHOT_ROOT` with the leading `/` stripped):

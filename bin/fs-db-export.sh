@@ -42,7 +42,10 @@ EPOCH_NOW="$(date +%s)"
 EXPORT_DIR="${EXPORT_ROOT}"
 EXPORT_FILE="${EXPORT_DIR}/${DB_NAME}_${TIMESTAMP}.sql.gz"
 
-NODEEXP_DIR="/var/lib/node_exporter/textfile_collector"
+# Node exporter textfile collector dir: NODEEXP_DIR from fsbackup.conf, read
+# in a subshell so nothing else in it can clash with the db env vars above.
+NODEEXP_DIR="$(NODEEXP_DIR=""; . /etc/fsbackup/fsbackup.conf >/dev/null 2>&1; echo "${NODEEXP_DIR:-}")" || true
+NODEEXP_DIR="${NODEEXP_DIR:-/var/lib/prometheus/node-exporter}"
 METRICS_FILE="${NODEEXP_DIR}/fsbackup_db_export_${DB_NAME}.prom"
 
 mkdir -p "$EXPORT_DIR"

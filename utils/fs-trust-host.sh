@@ -34,7 +34,10 @@ FSBACKUP_USER="fsbackup"
 SSH_DIR="/var/lib/fsbackup/.ssh"
 KNOWN_HOSTS="$SSH_DIR/known_hosts"
 
-METRICS_DIR="/var/lib/node_exporter/textfile_collector"
+# Node exporter textfile collector dir: NODEEXP_DIR from fsbackup.conf (read
+# in a subshell: a problem in the conf must not stop the key from being trusted)
+METRICS_DIR="$(NODEEXP_DIR=""; . /etc/fsbackup/fsbackup.conf >/dev/null 2>&1; echo "${NODEEXP_DIR:-}")" || true
+METRICS_DIR="${METRICS_DIR:-/var/lib/prometheus/node-exporter}"
 METRIC_FILE="$METRICS_DIR/fsbackup_ssh_hostkeys.prom"
 
 GROUP_NODEEXP="nodeexp_txt"

@@ -135,7 +135,8 @@ MAX_AGE="${LOGROTATE_MAX_AGE_SECONDS:-172800}"   # 2 days
 [[ "$MAX_AGE" =~ ^[0-9]+$ ]] || { echo "LOGROTATE_MAX_AGE_SECONDS must be a number" >&2; exit 2; }
 
 LOGROTATE_CONF="/etc/logrotate.d/fsbackup"
-PROM_OUT="/var/lib/node_exporter/textfile_collector/fsbackup_logrotate.prom"
+NODEEXP_DIR="${NODEEXP_DIR:-/var/lib/prometheus/node-exporter}"   # textfile collector dir (fsbackup.conf)
+PROM_OUT="${NODEEXP_DIR}/fsbackup_logrotate.prom"
 
 declare -A M
 now="$(date +%s)"

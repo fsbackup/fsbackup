@@ -114,7 +114,7 @@
 </div>
 {% else %}
 <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-8 text-center text-zinc-400 text-sm shadow-sm">
-  No metrics found — check that <code class="font-mono">/var/lib/node_exporter/textfile_collector/</code> is readable.
+  No metrics found — check that <code class="font-mono">{{ prom_dir }}/</code> is readable.
 </div>
 {% endif %}
 

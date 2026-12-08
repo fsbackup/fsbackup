@@ -10,6 +10,14 @@ SNAPSHOT_ROOT="/backup/snapshots"
 # directory owned by fsbackup:fsbackup, mode 0750.
 LOG_DIR="/var/log/fsbackup"
 
+# Prometheus node_exporter textfile collector directory: every job writes its
+# fsbackup_*.prom metrics here. Must match the exporter's
+# --collector.textfile.directory. Defaults to /var/lib/prometheus/node-exporter
+# (the Debian/Ubuntu prometheus-node-exporter package) when unset. Use a literal
+# path: the web UI reads this value without running the file. After changing
+# it, re-run fs-install.sh so the directory gets fsbackup's permissions.
+NODEEXP_DIR="/var/lib/prometheus/node-exporter"
+
 # =============================================================================
 # Schedule — OnCalendar= values for each class/type
 # Applied to systemd timers via: sudo fs-schedule-apply.sh
