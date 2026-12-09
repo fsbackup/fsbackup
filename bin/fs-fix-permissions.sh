@@ -34,7 +34,7 @@ while IFS= read -r entry; do
     [[ -z "$host" || -z "$src" ]] && continue
 
     # Only local targets
-    if [[ "$host" != "localhost" && "$host" != "$LOCAL_HOSTNAME" && "$host" != "fs" ]]; then
+    if [[ "$host" != "localhost" && "$host" != "$LOCAL_HOSTNAME" ]]; then
         continue
     fi
 

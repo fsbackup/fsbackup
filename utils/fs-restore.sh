@@ -32,7 +32,7 @@ set -o pipefail
 #   fs-restore.sh list --type weekly
 #   fs-restore.sh restore --class class2 --id nginx.data --latest --to /tmp/restore
 #   fs-restore.sh restore --class class2 --id nginx.data --snapshot weekly-2026-W12 --to /tmp/restore
-#   fs-restore.sh restore --class class1 --id ns1.bind.zones --latest --type daily --to-host ns1 --to-path /tmp/restore
+#   fs-restore.sh restore --class class1 --id server1.bind.zones --latest --type daily --to-host restoretarget --to-path /tmp/restore
 # =============================================================================
 
 . /etc/fsbackup/fsbackup.conf

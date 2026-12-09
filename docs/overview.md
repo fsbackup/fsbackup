@@ -13,7 +13,7 @@ exported offsite to S3 as encrypted archives.
 runs rsync to pull the target directory into that target's ZFS dataset
 (`backup/snapshots/<class>/<target>`). Source hosts never push — they only need a
 `backup` user with the appropriate authorized key and read ACLs on the paths being
-backed up. Local targets (`host: fs`) are read directly from the local filesystem.
+backed up. Local targets (`host: localhost`) are read directly from the local filesystem.
 
 **ZFS snapshots**: after a successful rsync, the runner takes a ZFS snapshot on the
 target's dataset, named by type and date — `@daily-YYYY-MM-DD`, `@weekly-YYYY-Www`,

@@ -69,12 +69,12 @@ Pushes the snapshot to a path on a remote host over SSH as the `backup` user:
 
 ```bash
 sudo -u fsbackup /opt/fsbackup/utils/fs-restore.sh restore \
-  --class class2 --id ns1.bind.named.conf \
+  --class class2 --id server1.bind.named.conf \
   --snapshot daily-2026-01-29 \
-  --to-host ns1 --to-path /tmp/restore-bind
+  --to-host restoretarget --to-path /tmp/restore-bind
 ```
 
-This restores to `/tmp/restore-bind` on `ns1`. Always restore to a staging path first,
+This restores to `/tmp/restore-bind` on `restoretarget`. Always restore to a staging path first,
 verify the contents, then move into place as root.
 
 - The push runs as `backup@<host>`, so it can only write where that user can (a staging

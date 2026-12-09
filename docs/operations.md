@@ -165,7 +165,7 @@ Idempotent — it uploads any weekly/monthly snapshots not already in the bucket
 
 ### Run a ZFS scrub check manually
 
-The scrub runs as root and blocks until the scrub has finished (about an hour on `fs`),
+The scrub runs as root and blocks until the scrub has finished (an hour or more, depending on pool size),
 so start it without waiting and follow the journal:
 
 ```bash
@@ -353,45 +353,45 @@ sudo -u fsbackup ssh backup@<hostname> echo ok
 
 ### Network unreachable (Linux FIB routing bug)
 
-On this host (`fs`, 172.30.3.130/28, DAT VLAN), a Linux 6.8 kernel bug intermittently
-classifies route lookups for cross-VLAN destinations as `RTN_BROADCAST`, causing TCP
-`connect()` to fail with `ENETUNREACH`. It manifests as scattered rsync exit-code-255
-failures across targets on the CORE, APP, or DMZ VLANs.
+On some Linux 6.8 kernels, route lookups for destinations in other subnets (VLANs) that
+fall through to the default route are intermittently classified as `RTN_BROADCAST`, causing
+TCP `connect()` to fail with `ENETUNREACH`. It manifests as scattered rsync exit-code-255
+failures on targets outside the backup server's own subnet.
 
 **This is a host networking issue, not an fsbackup bug.**
 
-Diagnosis:
+Diagnosis (example addresses: backup server in `192.0.2.128/28` with gateway
+`192.0.2.129`, source host `192.0.2.10` in another subnet):
 
 ```bash
-ip route get 172.30.3.10
-# Healthy:  172.30.3.10 via 172.30.3.129 dev enp2s0f0 ...
-# Affected: broadcast 172.30.3.10 via ... cache <local,brd>
+ip route get 192.0.2.10
+# Healthy:  192.0.2.10 via 192.0.2.129 dev eth0 ...
+# Affected: broadcast 192.0.2.10 via ... cache <local,brd>
 ```
 
-**Fix:** explicit per-VLAN static routes in `/etc/netplan/00-enp2s0f-config.yaml` so the
-kernel resolves cross-VLAN destinations from a real FIB entry instead of a cached
-exception:
+**Fix:** add an explicit static route for each subnet that holds source hosts (in your
+netplan or other network config), so the kernel resolves those destinations from a real FIB
+entry instead of a cached exception:
 
 ```
-172.30.3.0/26   via 172.30.3.129   # CORE VLAN
-172.30.3.64/26  via 172.30.3.129   # APP VLAN
-172.30.3.248/29 via 172.30.3.129   # DMZ VLAN
+192.0.2.0/26    via 192.0.2.129
+192.0.2.64/26   via 192.0.2.129
 ```
 
-Verify after a reboot or netplan change:
+Verify after a reboot or network config change:
 
 ```bash
-ip route show | grep 172.30.3
+ip route show | grep 'via 192.0.2.129'
 ```
 
-Also ensure `accept_redirects=0` is set (see `/etc/sysctl.d/99-routing.conf`) and that
-RIP/OSPF are disabled on the DAT VLAN interface on the SonicWALL.
+Also set `accept_redirects=0` (e.g. in `/etc/sysctl.d/99-routing.conf`) and make sure the
+router isn't sending RIP/OSPF on the interface that faces the backup server.
 
 ---
 
 ### Permission denied on local source paths
 
-Local targets (`host: fs`) run rsync as the `fsbackup` user on the local filesystem. If
+Local targets (`host: localhost`) run rsync as the `fsbackup` user on the local filesystem. If
 files under the source path are not readable by that user (e.g. mode `600`/`700`), rsync
 fails with `Permission denied` and exit code 23.
 
