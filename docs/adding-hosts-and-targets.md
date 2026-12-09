@@ -11,7 +11,7 @@ All targets are defined in `/etc/fsbackup/targets.yml`, organized by class.
 ```yaml
 class1:
   - id: myapp.data          # unique identifier — used as snapshot directory name
-    host: myhost            # hostname (SSH alias) or "fs" for local
+    host: myhost            # hostname (SSH alias), or "localhost" for the backup server itself
     source: /path/to/data   # absolute path on the source host
     type: dir               # optional; "dir" is the default and only current type
     rsync_opts: "--exclude=somedir --no-perms"  # optional rsync flags
@@ -22,7 +22,7 @@ class1:
 | Field | Required | Description |
 |---|---|---|
 | `id` | yes | Unique identifier. Used as the snapshot directory name. Use dots as separators (e.g. `host.service.data`). |
-| `host` | yes | Hostname of the source. Use `fs` for the local backup server. Must resolve via SSH config or DNS. |
+| `host` | yes | Hostname of the source. Use `localhost` (or the backup server's own hostname) for local targets. Must resolve via SSH config or DNS. |
 | `source` | yes | Absolute path on the source host to back up. |
 | `type` | no | Always `dir`. Kept for forward compatibility. |
 | `rsync_opts` | no | Extra rsync flags appended to the base command. Excludes are relative to `source`, not the root of the host. |
@@ -33,7 +33,7 @@ Excludes are **relative to `source`**, not the remote root. For example:
 
 ```yaml
 - id: nginx.data
-  host: denhpsvr1
+  host: server1
   source: /docker/volumes/nginx_data
   rsync_opts: "--exclude=_data/nginx/modules --exclude=_data/certbot"
 ```
@@ -44,7 +44,7 @@ Here `_data/certbot` means `/docker/volumes/nginx_data/_data/certbot` on the sou
 
 ## Adding a local target
 
-Local targets are paths on the backup server (`host: fs`) itself. No SSH is involved —
+Local targets are paths on the backup server (`host: localhost`) itself. No SSH is involved —
 rsync copies directly from the local filesystem.
 
 1. Add the target entry to `/etc/fsbackup/targets.yml` under the appropriate class:
@@ -52,7 +52,7 @@ rsync copies directly from the local filesystem.
 ```yaml
 class2:
   - id: myapp.config
-    host: fs
+    host: localhost
     source: /etc/myapp
     type: dir
 ```

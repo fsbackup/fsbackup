@@ -97,8 +97,8 @@ log "s3-export" "  ZFS base:     ${ZFS_BASE}"
 log "s3-export" "  Skip classes: ${S3_SKIP_CLASSES:-<none>}"
 
 while IFS= read -r snapfull; do
-  # snapfull = backup/snapshots/class1/technicom.files@weekly-2026-W12
-  dataset="${snapfull%%@*}"    # backup/snapshots/class1/technicom.files
+  # snapfull = backup/snapshots/class1/documents.files@weekly-2026-W12
+  dataset="${snapfull%%@*}"    # backup/snapshots/class1/documents.files
   snapname="${snapfull##*@}"   # weekly-2026-W12
 
   # Determine tier and date key from snapshot name

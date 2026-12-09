@@ -747,116 +747,6 @@
           }
         }
       },
-      "panel-20": {
-        "kind": "Panel",
-        "spec": {
-          "data": {
-            "kind": "QueryGroup",
-            "spec": {
-              "queries": [
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "hidden": false,
-                    "query": {
-                      "datasource": {
-                        "name": "deyoouwm5m1vkd"
-                      },
-                      "group": "prometheus",
-                      "kind": "DataQuery",
-                      "spec": {
-                        "editorMode": "code",
-                        "exemplar": false,
-                        "expr": "100 * node_filesystem_avail_bytes{instance=\"fs.kluhsman.com:9100\",device=\"/dev/sdf1\"}\r\n/\r\nnode_filesystem_size_bytes{instance=\"fs.kluhsman.com:9100\",device=\"/dev/sdf1\"}",
-                        "format": "time_series",
-                        "instant": true,
-                        "legendFormat": "Free",
-                        "range": false
-                      },
-                      "version": "v0"
-                    },
-                    "refId": "Free"
-                  }
-                },
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "hidden": false,
-                    "query": {
-                      "datasource": {
-                        "name": "deyoouwm5m1vkd"
-                      },
-                      "group": "prometheus",
-                      "kind": "DataQuery",
-                      "spec": {
-                        "editorMode": "code",
-                        "exemplar": false,
-                        "expr": "100 * (\r\n  node_filesystem_size_bytes{instance=\"fs.kluhsman.com:9100\",device=\"/dev/sdf1\"}\r\n  -\r\n  node_filesystem_avail_bytes{instance=\"fs.kluhsman.com:9100\",device=\"/dev/sdf1\"}\r\n) / node_filesystem_size_bytes{instance=\"fs.kluhsman.com:9100\",device=\"/dev/sdf1\"}",
-                        "format": "time_series",
-                        "instant": true,
-                        "legendFormat": "Used",
-                        "range": false
-                      },
-                      "version": "v0"
-                    },
-                    "refId": "Used"
-                  }
-                }
-              ],
-              "queryOptions": {},
-              "transformations": []
-            }
-          },
-          "description": "",
-          "id": 20,
-          "links": [],
-          "title": "/backup %",
-          "vizConfig": {
-            "group": "piechart",
-            "kind": "VizConfig",
-            "spec": {
-              "fieldConfig": {
-                "defaults": {
-                  "color": {
-                    "mode": "palette-classic"
-                  },
-                  "custom": {
-                    "hideFrom": {
-                      "legend": false,
-                      "tooltip": false,
-                      "viz": false
-                    }
-                  },
-                  "unit": "percent"
-                },
-                "overrides": []
-              },
-              "options": {
-                "legend": {
-                  "displayMode": "list",
-                  "placement": "bottom",
-                  "showLegend": true
-                },
-                "pieType": "pie",
-                "reduceOptions": {
-                  "calcs": [
-                    "lastNotNull"
-                  ],
-                  "fields": "",
-                  "values": false
-                },
-                "sort": "desc",
-                "tooltip": {
-                  "hideZeros": false,
-                  "mode": "single",
-                  "sort": "none"
-                }
-              }
-            },
-            "version": "12.3.1"
-          }
-        }
-      },
       "panel-3": {
         "kind": "Panel",
         "spec": {
@@ -2042,12 +1932,7 @@
                 "cellHeight": "sm",
                 "frameIndex": 0,
                 "showHeader": true,
-                "sortBy": [
-                  {
-                    "desc": true,
-                    "displayName": "{__name__=\"fs_db_export_size_bytes\", db=\"phpipam\", engine=\"mariadb\", exporter=\"Node\", host=\"denhpsvr2\", instance=\"denhpsvr2.kluhsman.com:9100\", job=\"node_exporter\"}"
-                  }
-                ]
+                "sortBy": []
               }
             },
             "version": "12.3.1"

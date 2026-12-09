@@ -6,7 +6,7 @@
 # Target fields:
 #   id          - Unique identifier; becomes the snapshot directory name.
 #                 Use dot notation: host.service.data
-#   host        - Source hostname (SSH alias) or "fs" for the local backup server
+#   host        - Source hostname (SSH alias), or "localhost" for the backup server itself
 #   source      - Absolute path on the source host
 #   type        - Always "dir" (default, kept for forward compatibility)
 #   rsync_opts  - Optional extra rsync flags. Excludes are relative to source,
@@ -22,17 +22,17 @@ class1:
   # =============
 
   - id: myapp.data
-    host: fs
+    host: localhost
     source: /srv/myapp/data
     type: dir
 
   - id: myapp.db
-    host: fs
+    host: localhost
     source: /backup/exports/myapp
     type: dir
 
   - id: fsbackup.config
-    host: fs
+    host: localhost
     source: /etc/fsbackup
     type: dir
 
@@ -69,12 +69,12 @@ class2:
   # =============
 
   - id: apache.config
-    host: fs
+    host: localhost
     source: /etc/apache2
     type: dir
 
-  - id: docker.stacks.fs
-    host: fs
+  - id: docker.stacks.local
+    host: localhost
     source: /docker/stacks
     type: dir
     rsync_opts: "--no-perms --no-owner --no-group"
@@ -137,11 +137,11 @@ class3:
   # =============
 
   - id: archives.photos
-    host: fs
+    host: localhost
     source: /share/pictures/photos
     type: dir
 
   - id: archives.raw
-    host: fs
+    host: localhost
     source: /share/pictures/raw
     type: dir

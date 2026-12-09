@@ -57,7 +57,7 @@ are named with a type prefix and a date stamp. There are no dated tier directori
 /backup/snapshots/<class>/<target>/.zfs/snapshot/<snapshot-name>/
 ```
 
-Example: `/backup/snapshots/class1/technicom.files/.zfs/snapshot/weekly-2026-W15/`
+Example: `/backup/snapshots/class1/documents.files/.zfs/snapshot/weekly-2026-W15/`
 
 ---
 
@@ -219,7 +219,7 @@ of `0.0.0.0`, then restart the service:
 
 ```bash
 # web/.env
-HOST=172.30.1.10
+HOST=192.0.2.10
 ```
 
 ```bash
@@ -229,12 +229,12 @@ sudo systemctl restart fsbackup-web.service
 ### Restrict access at the host firewall
 
 Allow port 8080 only from your trusted management subnet and deny it elsewhere. Replace
-`172.30.1.0/26` with your own management CIDR.
+`192.0.2.0/26` with your own management CIDR.
 
 **UFW**
 
 ```bash
-sudo ufw allow from 172.30.1.0/26 to any port 8080 proto tcp
+sudo ufw allow from 192.0.2.0/26 to any port 8080 proto tcp
 sudo ufw deny 8080/tcp
 ```
 
@@ -244,7 +244,7 @@ sudo ufw deny 8080/tcp
 table inet fsbackup {
   chain input {
     type filter hook input priority 0; policy accept;
-    tcp dport 8080 ip saddr 172.30.1.0/26 accept
+    tcp dport 8080 ip saddr 192.0.2.0/26 accept
     tcp dport 8080 drop
   }
 }
@@ -253,12 +253,12 @@ table inet fsbackup {
 **iptables**
 
 ```bash
-sudo iptables -A INPUT -p tcp --dport 8080 -s 172.30.1.0/26 -j ACCEPT
+sudo iptables -A INPUT -p tcp --dport 8080 -s 192.0.2.0/26 -j ACCEPT
 sudo iptables -A INPUT -p tcp --dport 8080 -j DROP
 ```
 
 ### Edge firewall
 
-Do **not** create a WAN → 8080 rule on your perimeter firewall (e.g. SonicWALL). The
+Do **not** create a WAN → 8080 rule on your perimeter firewall. The
 backup server has internet access for S3, but the web UI should never be reachable from
 the internet — keep it LAN/management-only.

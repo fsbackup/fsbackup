@@ -1,4 +1,4 @@
-Host hs
+Host server1
     User backup
     IdentityFile /var/lib/fsbackup/.ssh/id_ed25519_backup
     BatchMode yes
