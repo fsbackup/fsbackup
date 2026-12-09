@@ -207,8 +207,25 @@ Repository path: **remote/**
 | Filename | Name | Description | Parameters |
 |----------|------|-------------|------------|
 | `fsbackup_remote_init.sh` | Set up source host | Creates the `backup` user, configures SSH authorized keys, and sets read-only ACLs on paths to be backed up. Run once per new source host. | `--pubkey-file <file>` or `--pubkey <key>`, `--backup-user <user>`, `--allow-path <path>` (repeatable) |
-| `fs-prometheus-prebackup.sh` | Prometheus pre-backup snapshot | Calls the Prometheus HTTP API to snapshot its data directory before backup runs. | none |
-| `fs-victoriametrics-prebackup.sh` | VictoriaMetrics pre-backup snapshot | Calls the VictoriaMetrics API to snapshot its data directory before backup runs. | none |
+| `fs-prometheus-prebackup.sh` | Prometheus pre-backup snapshot | Snapshots the TSDB through the admin API, points `snapshots/current_snapshot` at it, keeps the newest `KEEP_SNAPSHOTS` (default 3) and deletes the rest. Writes `prometheus_snapshot_*` metrics. | none (settings via environment, see script header) |
+| `fs-victoriametrics-prebackup.sh` | VictoriaMetrics pre-backup snapshot | Same for VictoriaMetrics: `/snapshot/create`, `current_snapshot` link, prune through `/snapshot/delete`. Writes `victoriametrics_snapshot_*` metrics. | none (settings via environment, see script header) |
+
+### Pre-backup snapshot hooks (Prometheus / VictoriaMetrics)
+
+Backing up a live TSDB directory gives an inconsistent copy, so these hosts snapshot first and fsbackup pulls the snapshot. The target's `source` is the link, e.g. `/docker/volumes/prometheus/prometheus_data/snapshots/current_snapshot` (`type: dir`). The link is relative, so it survives the volume directory moving.
+
+The local snapshots are only staging for the nightly pull (history lives in fsbackup's ZFS snapshots), so a few are enough. Prometheus never deletes snapshots by itself, and because they hard-link TSDB blocks, old ones keep blocks on disk that retention has already dropped. Pruning matters there.
+
+Install on the source host (as root), from a checkout of this repo:
+
+```bash
+install -m 0755 remote/fs-prometheus-prebackup.sh remote/fs-victoriametrics-prebackup.sh /usr/local/sbin/
+install -m 0644 remote/systemd/*-prebackup.{service,timer} /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now prometheus-prebackup.timer victoriametrics-prebackup.timer
+```
+
+Defaults (API URL, snapshot dir, `KEEP_SNAPSHOTS=3`, textfile dir `/var/lib/prometheus/node-exporter`) are at the top of each script. Override any of them with a drop-in (`systemctl edit prometheus-prebackup`, `Environment=KEEP_SNAPSHOTS=5`). To preview a prune, run the script once with `PRUNE_DRY_RUN=1`: it still takes a snapshot, but only lists the deletions. The timers fire at 00:55/00:56, before the class1 daily run.
 
 ---
 

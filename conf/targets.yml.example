@@ -46,7 +46,7 @@ class1:
 
   - id: appserver.metrics.data
     host: appserver
-    source: /docker/volumes/prometheus_data/_data/snapshots/current_snapshot
+    source: /docker/volumes/prometheus/prometheus_data/snapshots/current_snapshot  # link kept by remote/fs-prometheus-prebackup.sh
     type: dir
 
   # =============

@@ -1,0 +1,11 @@
+# Install on the VictoriaMetrics host: /etc/systemd/system/victoriametrics-prebackup.service
+# Runs as root. Override settings with a drop-in (systemctl edit victoriametrics-prebackup),
+# e.g. Environment=KEEP_SNAPSHOTS=5 — see the header of fs-victoriametrics-prebackup.sh.
+[Unit]
+Description=Create VictoriaMetrics snapshot before backup
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fs-victoriametrics-prebackup.sh

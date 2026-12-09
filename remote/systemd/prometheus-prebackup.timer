@@ -1,0 +1,11 @@
+# Install on the Prometheus host: /etc/systemd/system/prometheus-prebackup.timer
+# Must fire before the fsbackup runner that pulls current_snapshot (class1 daily, ~01:45).
+[Unit]
+Description=Timer for Prometheus pre-backup snapshot
+
+[Timer]
+OnCalendar=*-*-* 00:55:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

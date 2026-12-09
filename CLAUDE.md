@@ -97,6 +97,7 @@ The default is the Debian/Ubuntu `prometheus-node-exporter` dir, which the packa
 | `fs-target-rename.sh` | `utils/` | manual + web UI (Configuration > Targets > Rename) |
 | `fs-export-s3.sh` | `s3/` | systemd timer (`fsbackup-s3-export.timer`) |
 | `fsbackup_remote_init.sh` | `remote/` | run ON remote host to set up backup user |
+| `fs-prometheus-prebackup.sh`, `fs-victoriametrics-prebackup.sh` | `remote/` | ON denhpsvr1, as root, from `remote/systemd/*-prebackup.timer` (00:55/00:56): snapshot, relative `current_snapshot` link, prune to `KEEP_SNAPSHOTS` (3). Self-contained (no `lib/log.sh` on remote hosts); installed copies live in `/usr/local/sbin/` and must be redeployed by hand after changes |
 
 ---
 
