@@ -1,6 +1,6 @@
 # CLAUDE.md — fsbackup
 
-ZFS-native rsync snapshot backup system for a home lab. Runs bare-metal on `fs` (172.30.3.130) as the `fsbackup` system user under systemd. Snapshots are taken over SSH (or locally), stored as ZFS snapshots, and exported to S3 (weekly/monthly/annual). No Docker, no supercronic.
+ZFS-native rsync snapshot backup system for a home lab. Runs bare-metal on the backup server as the `fsbackup` system user under systemd. Snapshots are taken over SSH (or locally), stored as ZFS snapshots, and exported to S3 (weekly/monthly/annual). No Docker, no supercronic.
 
 ---
 
@@ -196,7 +196,7 @@ FastAPI + HTMX + Tailwind CDN. `fsbackup-web.service` on `0.0.0.0:8080`.
 ## Git / Deployment
 
 - Working repo: `/home/crash/projects/fsbackup` (owned `crash:crash`)
-- Installed at: `/opt/fsbackup/` — must **not** be writable by `fsbackup` (it has NOPASSWD sudo on scripts there). Installer sets `root:root`; on `fs` it's `crash:crash` via the rsync deploy — both fine.
+- Installed at: `/opt/fsbackup/` — must **not** be writable by `fsbackup` (it has NOPASSWD sudo on scripts there). Installer sets `root:root`; the production rsync deploy leaves it owned by the deploying user — both fine.
 - `/etc/fsbackup` has `u:fsbackup:rwx` (web targets.yml editor) **plus the sticky bit** so fsbackup can't replace root-owned `fsbackup.conf`, which root-run scripts source (#105).
 - Remote: `git@github.com:fsbackup/fsbackup.git`
 - **main is branch-protected** — always branch + PR
