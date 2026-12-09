@@ -24,7 +24,9 @@ set -u
 set -o pipefail
 
 # ---- CONFIG ----
-: "${API_BASE:=https://victoria.kluhsman.com}"
+# Base URL (/snapshot/create and /snapshot/delete are appended). Behind a proxy,
+# set it in a drop-in, e.g. https://victoria.example.com
+: "${API_BASE:=http://localhost:8428}"
 : "${SNAPSHOT_BASE:=/docker/volumes/prometheus/victoriametrics_data/snapshots}"
 : "${KEEP_SNAPSHOTS:=3}"
 : "${PRUNE_DRY_RUN:=0}"

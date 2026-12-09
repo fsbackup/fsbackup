@@ -225,7 +225,7 @@ systemctl daemon-reload
 systemctl enable --now prometheus-prebackup.timer victoriametrics-prebackup.timer
 ```
 
-Defaults (API URL, snapshot dir, `KEEP_SNAPSHOTS=3`, textfile dir `/var/lib/prometheus/node-exporter`) are at the top of each script. Override any of them with a drop-in (`systemctl edit prometheus-prebackup`, `Environment=KEEP_SNAPSHOTS=5`). To preview a prune, run the script once with `PRUNE_DRY_RUN=1`: it still takes a snapshot, but only lists the deletions. The timers fire at 00:55/00:56, before the class1 daily run.
+Defaults are at the top of each script: API on `localhost` (`:9090` Prometheus, `:8428` VictoriaMetrics), snapshot dir, `KEEP_SNAPSHOTS=3`, textfile dir `/var/lib/prometheus/node-exporter`. Override any of them with a drop-in (`systemctl edit prometheus-prebackup`). You need one when the API is behind a proxy or Prometheus uses a route prefix, e.g. `Environment=API_URL=https://prometheus.example.com/prometheus/api/v1/admin/tsdb/snapshot`. If you run a script by hand, export the same variables first. To preview a prune, run the script once with `PRUNE_DRY_RUN=1`: it still takes a snapshot, but only lists the deletions. The timers fire at 00:55/00:56, before the class1 daily run.
 
 ---
 
@@ -370,7 +370,7 @@ All times are approximate; systemd timers use `RandomizedDelaySec` to avoid thun
 | 04:30 | S3 export |
 | 06:00 | Retention |
 
-Weekly and monthly runner instances fire on the configured day/date (Monday for weekly, 1st of month for monthly). class3 runs monthly: doctor at 04:15, runner at 04:45 on the 1st. The ZFS scrub check runs monthly on the 5th at 03:00 and takes about an hour on `fs`.
+Weekly and monthly runner instances fire on the configured day/date (Monday for weekly, 1st of month for monthly). class3 runs monthly: doctor at 04:15, runner at 04:45 on the 1st. The ZFS scrub check runs monthly on the 5th at 03:00 and can take an hour or more, depending on pool size.
 
 ---
 
@@ -498,7 +498,7 @@ sudo -u fsbackup /opt/fsbackup/utils/fs-restore.sh restore \
 
 # Restore from a specific snapshot
 sudo -u fsbackup /opt/fsbackup/utils/fs-restore.sh restore \
-  --class class2 --id ns1.bind.named.conf \
+  --class class2 --id server1.bind.named.conf \
   --snapshot weekly-2026-W09 \
   --to /tmp/restore/bind
 ```
@@ -509,9 +509,9 @@ The script rsyncs the snapshot to `backup@<host>:<path>` over SSH using the same
 
 ```bash
 sudo -u fsbackup /opt/fsbackup/utils/fs-restore.sh restore \
-  --class class2 --id ns1.bind.named.conf \
+  --class class2 --id server1.bind.named.conf \
   --latest \
-  --to-host ns1 --to-path /tmp/restore-bind
+  --to-host restoretarget --to-path /tmp/restore-bind
 ```
 
 ### Restore flags reference

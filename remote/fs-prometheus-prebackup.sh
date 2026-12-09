@@ -23,7 +23,9 @@ set -u
 set -o pipefail
 
 # ---- CONFIG ----
-: "${API_URL:=https://prometheus.kluhsman.com/prometheus/api/v1/admin/tsdb/snapshot}"
+# Full snapshot endpoint. Behind a proxy or with --web.route-prefix, set it in a
+# drop-in, e.g. https://prometheus.example.com/prometheus/api/v1/admin/tsdb/snapshot
+: "${API_URL:=http://localhost:9090/api/v1/admin/tsdb/snapshot}"
 : "${SNAPSHOT_BASE:=/docker/volumes/prometheus/prometheus_data/snapshots}"
 : "${KEEP_SNAPSHOTS:=3}"
 : "${PRUNE_DRY_RUN:=0}"
