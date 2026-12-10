@@ -82,7 +82,7 @@ The default is the Debian/Ubuntu `prometheus-node-exporter` dir, which the packa
 
 | Script | Location | Called From |
 |--------|----------|-------------|
-| `fs-runner.sh` | `bin/` | systemd timer (`fsbackup-runner-daily@<class>`, etc.) |
+| `fs-runner.sh` | `bin/` | systemd timer (`fsbackup-runner-daily@<class>`, etc.) + web UI (Run, Back up now). One run per class: lock `/var/lib/fsbackup/runner-<class>.lock` (0600); a full run waits, `--target` exits 75, dry runs and root skip it; rsync runs via `without_lock` so leftovers don't keep it |
 | `fs-retention.sh` | `bin/` | systemd timer (`fsbackup-retention.timer`) |
 | `fs-provision.sh` | `bin/` | manual (create ZFS datasets from targets.yml) |
 | `fs-doctor.sh` | `bin/` | systemd timer (`fsbackup-doctor@<class>.timer`) |
@@ -196,7 +196,7 @@ FastAPI + HTMX + Tailwind CDN. `fsbackup-web.service` on `0.0.0.0:8080`.
 | `/snapshots` | Filterable snapshot browser; orphan rows highlighted red with inline delete |
 | `/logs` | Live tab: log viewer (per-job sections) + Prometheus metrics table. History tab (`?tab=history`): rotated logs in `LOG_DIR` by date per source; `.gz` read in memory, allow-listed source + date only (#115) |
 | `/restore` | Restore files from a snapshot |
-| `/run` | Trigger runner/doctor per class; retention (preview/prune) and S3 export |
+| `/run` | Trigger runner/doctor per class, or one target of a class (job `target-<class>`; also **Back up now** in Configuration > Targets); retention (preview/prune) and S3 export |
 | `/s3` | S3 offsite bucket browser |
 | `/configuration` | Tabbed config: Hosts, Targets, Schedule, Volumes & Maintenance |
 | `/browse` | Filesystem browser inside a snapshot |

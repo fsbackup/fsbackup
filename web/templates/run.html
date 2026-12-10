@@ -66,6 +66,43 @@
       ▶ Logs
     </button>
 
+    <!-- One target (#139): its own slot, so the class runner keeps its status and tail -->
+    {% set period = {"daily": "today's", "weekly": "this week's", "monthly": "this month's"} %}
+    <div class="border-t border-zinc-100 dark:border-zinc-800 pt-4 space-y-2">
+      <div class="flex items-center justify-between">
+        <div class="min-w-0">
+          <p class="text-xs font-medium text-zinc-700 dark:text-zinc-300">One target</p>
+          <p id="target-label-{{ cls }}" class="text-xs text-zinc-400 font-mono truncate">--target {{ statuses.target_id or "<id>" }}</p>
+        </div>
+        {{ badge("status-target-" ~ cls, statuses.target) }}
+      </div>
+      {% if class_targets[cls] %}
+      <form hx-post="/api/run/target"
+            hx-target="#target-result-{{ cls }}"
+            hx-swap="innerHTML"
+            class="flex items-center gap-2"
+            hx-on:htmx:before-request="this.querySelector('button').disabled=true; this.querySelector('button').textContent='Starting…'"
+            hx-on:htmx:after-request="this.querySelector('button').disabled=false; this.querySelector('button').textContent='Back up'">
+        <input type="hidden" name="cls" value="{{ cls }}">
+        <select name="target" aria-label="Target to back up"
+                class="flex-1 min-w-0 text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-brand-500">
+          {% for tid in class_targets[cls] %}
+          <option value="{{ tid }}" {% if tid == statuses.target_id %}selected{% endif %}>{{ tid }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit"
+                class="bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-colors shrink-0">
+          Back up
+        </button>
+      </form>
+      <p class="text-xs text-zinc-500">Takes the class's {{ run_types[cls] }} snapshot. If {{ period.get(run_types[cls], "the") }} snapshot already exists, it only refreshes the live copy.</p>
+      {% else %}
+      <p class="text-xs text-zinc-400">No targets in this class.</p>
+      {% endif %}
+    </div>
+    <div id="target-result-{{ cls }}"></div>
+    <div id="tail-target-{{ cls }}">{% if tails.get("target-" ~ cls) %}<pre class="text-xs font-mono text-zinc-400 bg-zinc-950/60 rounded-lg p-2 mt-1 overflow-x-auto max-h-28 overflow-y-auto whitespace-pre-wrap break-all">{{ tails["target-" ~ cls] | join('\n') | e }}</pre>{% endif %}</div>
+
     <!-- Doctor -->
     <div class="flex items-center justify-between border-t border-zinc-100 dark:border-zinc-800 pt-4">
       <div>

@@ -108,6 +108,51 @@ fi
   exit 2
 }
 
+# -----------------------------------------------------------------------------
+# One run per class at a time (#139)
+# -----------------------------------------------------------------------------
+# Two runs of a class would rsync into the same datasets and race on
+# fsbackup_runner_<class>.prom (timer, web UI "Start" or "Back up now", CLI).
+# A full run waits, so a scheduled run is never skipped; a --target run is
+# started by hand, so it gives up at once (exit 75) and can be retried.
+# The lock lives in fsbackup's home (0710, writable only by fsbackup) and is
+# created 0600, so no other user can open it to hold it. Dry runs change
+# nothing and don't take it. If it can't be opened, the run goes ahead.
+# Root doesn't take it either: it would create the file root-owned, which
+# locks fsbackup's runs out of it, and it would open a name in a directory
+# fsbackup controls. The runner is meant to run as fsbackup.
+RUNNER_LOCK="/var/lib/fsbackup/runner-${CLASS}.lock"
+if [[ "$DRY_RUN" -eq 0 && "$EUID" -eq 0 ]]; then
+  error "runner" "running as root: not taking the ${CLASS} run lock (run it as fsbackup: sudo -u fsbackup)"
+elif [[ "$DRY_RUN" -eq 0 ]]; then
+  _umask="$(umask)"; umask 077
+  if { exec {RUNNER_LOCK_FD}>>"$RUNNER_LOCK"; } 2>/dev/null; then
+    umask "$_umask"
+    if ! flock -n "$RUNNER_LOCK_FD"; then
+      if [[ "$RUN_SCOPE_FULL" -eq 0 ]]; then
+        error "runner" "another ${CLASS} run is in progress; try again when it has finished"
+        exit 75
+      fi
+      event "runner" "waiting for the ${CLASS} run in progress to finish"
+      flock "$RUNNER_LOCK_FD"
+      NOW_EPOCH="$(date +%s)"
+    fi
+  else
+    umask "$_umask"
+    error "runner" "cannot open lock ${RUNNER_LOCK}; running without it"
+  fi
+fi
+
+# Run a command without the lock fd, so nothing it leaves behind (e.g. an ssh
+# ControlPersist master started by rsync) keeps holding the lock.
+without_lock() {
+  if [[ -n "${RUNNER_LOCK_FD:-}" ]]; then
+    "$@" {RUNNER_LOCK_FD}>&-
+  else
+    "$@"
+  fi
+}
+
 case "$SNAPSHOT_TYPE" in
   daily)   DATE_STR="$(date +%F)" ;;
   weekly)  DATE_STR="$(date +%G-W%V)" ;;
@@ -254,9 +299,9 @@ for t in "${TARGETS[@]}"; do
   RSYNC_STATS_TMP="$(mktemp)"
   RSYNC_ERR_TMP="$(mktemp)"
   if is_local_host "$host"; then
-    "${RSYNC_CMD[@]}" "${src%/}/" "$DEST/" 2>"$RSYNC_ERR_TMP" >"$RSYNC_STATS_TMP"
+    without_lock "${RSYNC_CMD[@]}" "${src%/}/" "$DEST/" 2>"$RSYNC_ERR_TMP" >"$RSYNC_STATS_TMP"
   else
-    "${RSYNC_CMD[@]}" "${BACKUP_SSH_USER}@${host}:${src%/}/" "$DEST/" 2>"$RSYNC_ERR_TMP" >"$RSYNC_STATS_TMP"
+    without_lock "${RSYNC_CMD[@]}" "${BACKUP_SSH_USER}@${host}:${src%/}/" "$DEST/" 2>"$RSYNC_ERR_TMP" >"$RSYNC_STATS_TMP"
   fi
   rc=$?
   T_DUR=$(( SECONDS - T_START ))

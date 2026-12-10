@@ -174,6 +174,19 @@
               {% endif %}
             </td>
             <td class="px-4 py-2.5 text-right whitespace-nowrap">
+              {% if class_name in run_classes %}
+              <span class="backup-result"></span>
+              <button type="button"
+                      hx-post="/api/run/target"
+                      hx-vals='{{ {"cls": class_name, "target": target.id, "view": "inline"} | tojson }}'
+                      hx-target="previous .backup-result"
+                      hx-swap="outerHTML"
+                      hx-disabled-elt="this"
+                      title="Run fs-runner.sh --class {{ class_name }} --target {{ target.id }} now"
+                      class="text-xs text-brand-600 dark:text-brand-400 hover:text-brand-700 dark:hover:text-brand-300 disabled:opacity-50 mr-3">
+                Back up now
+              </button>
+              {% endif %}
               <a href="/snapshots?target={{ target.id }}"
                  class="text-xs text-brand-600 dark:text-brand-400 hover:text-brand-700 dark:hover:text-brand-300 mr-3">Snapshots &rarr;</a>
               <button type="button"

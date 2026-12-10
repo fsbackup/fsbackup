@@ -1,0 +1,24 @@
+{# State of a single-target backup on its Configuration → Targets row (#139).
+   While it runs, the span polls /api/run/target/status and replaces itself;
+   the finished state has no trigger, so the polling stops. #}
+<span class="backup-result text-xs mr-3"
+      {% if state == "running" %}hx-get="/api/run/target/status?cls={{ cls | urlencode }}&amp;target={{ target | urlencode }}"
+      hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  {% if state == "running" %}
+    <span class="inline-flex items-center gap-1 text-amber-500 dark:text-amber-400">
+      <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>backing up
+    </span>
+  {% elif state == "done" %}
+    <a href="/run" title="Output on the Run page" class="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 hover:underline">
+      <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>done
+    </a>
+  {% elif state == "failed" %}
+    <a href="/run" title="Output on the Run page" class="inline-flex items-center gap-1 text-red-500 dark:text-red-400 hover:underline">
+      <span class="w-1.5 h-1.5 rounded-full bg-red-500"></span>failed: see Run
+    </a>
+  {% elif state in ("busy", "error") %}
+    <span class="inline-block max-w-[14rem] align-middle text-left leading-snug whitespace-normal text-red-500 dark:text-red-400">{{ message }}</span>
+  {% elif state == "moved" %}
+    <a href="/run" class="text-zinc-400 hover:underline">see Run</a>
+  {% endif %}
+</span>

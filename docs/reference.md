@@ -155,8 +155,8 @@ the rest are set in the timer unit files.
 > commented out). class2 retains 14 dailies and 8 weeklies, sufficient for config data.
 
 > On Saturdays, class1 daily (~01:45) and weekly (~02:00) run ~15 minutes apart. If the
-> daily run takes longer than that they may overlap; `fs-runner.sh` locking prevents two
-> runs of the same class colliding.
+> daily run takes longer than that, the weekly run waits for it to finish: `fs-runner.sh`
+> holds a per-class lock, so two runs of a class never overlap.
 
 ---
 

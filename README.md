@@ -77,7 +77,7 @@ fsbackup includes a browser-based UI for monitoring backup status, browsing snap
 
 ![Dashboard](docs/screenshots/fsb_dashboard.png)
 
-**Targets** — lists all configured targets with their class and host:
+**Targets** — lists all configured targets with their class and host; **Back up now** on a row backs up just that target:
 
 ![Targets](docs/screenshots/fsb_targets.png)
 
@@ -93,7 +93,7 @@ fsbackup includes a browser-based UI for monitoring backup status, browsing snap
 
 ![Restore](docs/screenshots/fsb_restore.png)
 
-**Run jobs** — trigger runner or doctor jobs manually and follow the log output:
+**Run jobs** — trigger runner or doctor jobs manually, or back up one target of a class, and follow the log output:
 
 ![Run jobs](docs/screenshots/fsb_run_jobs.png)
 

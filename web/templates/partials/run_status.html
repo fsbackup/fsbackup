@@ -20,8 +20,11 @@
 {% for cls, statuses in units.items() %}
 <span id="status-runner-{{ cls }}" hx-swap-oob="true">{{ badge_inner(statuses.runner) }}</span>
 <span id="status-doctor-{{ cls }}" hx-swap-oob="true">{{ badge_inner(statuses.doctor) }}</span>
+<span id="status-target-{{ cls }}" hx-swap-oob="true">{{ badge_inner(statuses.target) }}</span>
+<p id="target-label-{{ cls }}" hx-swap-oob="true" class="text-xs text-zinc-400 font-mono truncate">--target {{ statuses.target_id or "<id>" }}</p>
 {{ tail_div("tail-runner-" ~ cls, tails.get("runner-" ~ cls, [])) }}
 {{ tail_div("tail-doctor-" ~ cls, tails.get("doctor-" ~ cls, [])) }}
+{{ tail_div("tail-target-" ~ cls, tails.get("target-" ~ cls, [])) }}
 {% endfor %}
 {% for key, val in system.items() %}
 <span id="status-{{ key }}" hx-swap-oob="true">{{ badge_inner(val) }}</span>
