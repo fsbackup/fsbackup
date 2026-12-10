@@ -407,7 +407,7 @@ All metrics are written as textfile collector `.prom` files to `NODEEXP_DIR` (se
 
 | Metric | Labels | Description |
 |--------|--------|-------------|
-| `fsbackup_snapshot_last_success` | `class`, `target` | Unix timestamp of the last successful snapshot |
+| `fsbackup_snapshot_last_success` | `class`, `target` | Unix timestamp of the last successful snapshot (a re-run that finds this period's snapshot already taken reports that snapshot's time) |
 | `fsbackup_snapshot_last_failure` | `class`, `target` | Unix timestamp of the last failed snapshot attempt |
 | `fsbackup_snapshot_bytes` | `class`, `target` | Total size of the ZFS dataset in bytes |
 | `fsbackup_snapshot_files_total` | `class`, `target` | Total number of files in the snapshot |
@@ -415,7 +415,7 @@ All metrics are written as textfile collector `.prom` files to `NODEEXP_DIR` (se
 | `fsbackup_snapshot_files_deleted` | `class`, `target` | Files removed compared to the previous snapshot |
 | `fsbackup_snapshot_transferred_bytes` | `class`, `target` | Bytes actually transferred (the true delta) |
 | `fsbackup_runner_target_last_seen` | `class`, `target` | Unix timestamp of the last run attempt, success or failure |
-| `fsbackup_runner_target_last_exit_code` | `class`, `target` | rsync exit code of the last run (0 = success) |
+| `fsbackup_runner_target_last_exit_code` | `class`, `target` | Exit code of the last run: rsync's (0 = success), or 1000 when rsync succeeded but `zfs snapshot` failed |
 | `fsbackup_runner_target_failures_total` | `class`, `target` | Monotonically increasing failure count per target (counter) |
 | `fsbackup_runner_success` | `class` | Number of targets that succeeded in the last full class run |
 | `fsbackup_runner_failed` | `class` | Number of targets that failed in the last full class run |
