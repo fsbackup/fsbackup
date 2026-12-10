@@ -661,14 +661,12 @@ async def snapshots_page(
     })
 
 
-@app.get("/targets", response_class=HTMLResponse)
-async def targets_page(request: Request, saved: str = ""):
-    data = load_targets()
-    return templates.TemplateResponse("targets.html", {
-        "request": request,
-        "targets": data,
-        "saved":   saved == "1",
-    })
+@app.get("/targets")
+async def targets_page(saved: str = ""):
+    """The targets list lives on Configuration → Targets (#127); this old URL
+    redirects there so bookmarks keep working."""
+    url = "/configuration?tab=targets" + ("&saved=1" if saved == "1" else "")
+    return RedirectResponse(url=url, status_code=303)
 
 
 @app.get("/targets/edit", response_class=HTMLResponse)
@@ -715,7 +713,7 @@ async def targets_edit_submit(request: Request, content: str = Form(...)):
             "error":   error,
         })
 
-    return RedirectResponse(url="/targets?saved=1", status_code=303)
+    return RedirectResponse(url="/configuration?tab=targets&saved=1", status_code=303)
 
 
 @app.get("/browse", response_class=HTMLResponse)
@@ -1369,6 +1367,8 @@ def _fmt_bytes(n: int) -> str:
 _KNOWN_HOSTS  = Path("/var/lib/fsbackup/.ssh/known_hosts")
 _HOSTNAME_RE  = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$")
 _HOST_FP_RE   = re.compile(r"^SHA256:[A-Za-z0-9+/]{43}$")
+_KH_PORT_RE   = re.compile(r"^\[[A-Za-z0-9][A-Za-z0-9.-]{0,252}\]:[0-9]{1,5}$")  # [host]:port
+_KH_FOUND_RE  = re.compile(r"^# Host .* found: line ([0-9]+)")              # ssh-keygen -F
 
 
 def _is_local_host(host: str) -> bool:
@@ -1379,23 +1379,65 @@ def _is_local_host(host: str) -> bool:
 
 def _host_key_status(host: str) -> dict:
     """Trust state of a host in fsbackup's known_hosts (entries may be hashed,
-    so look each host up with ssh-keygen -F rather than parsing the file)."""
+    so look each host up with ssh-keygen -F rather than parsing the file).
+    "lines" holds the known_hosts line numbers that matched."""
     if _is_local_host(host):
-        return {"local": True, "trusted": False, "fingerprint": ""}
+        return {"local": True, "trusted": False, "fingerprint": "", "lines": set()}
     try:
         found = subprocess.run(["ssh-keygen", "-F", host, "-f", str(_KNOWN_HOSTS)],
                                capture_output=True, text=True, timeout=5)
         keys = "\n".join(l for l in found.stdout.splitlines() if l and not l.startswith("#"))
         if found.returncode != 0 or not keys:
-            return {"local": False, "trusted": False, "fingerprint": ""}
+            return {"local": False, "trusted": False, "fingerprint": "", "lines": set()}
+        lines = {int(m.group(1)) for l in found.stdout.splitlines() if (m := _KH_FOUND_RE.match(l))}
         fps = subprocess.run(["ssh-keygen", "-lf", "/dev/stdin"], input=keys + "\n",
                              capture_output=True, text=True, timeout=5).stdout.splitlines()
         # Prefer the ed25519 key (what fs-trust-host.sh seeds)
         fp = next((l.split()[1] for l in fps if "(ED25519)" in l),
                   fps[0].split()[1] if fps else "")
-        return {"local": False, "trusted": True, "fingerprint": fp}
+        return {"local": False, "trusted": True, "fingerprint": fp, "lines": lines}
     except Exception:
-        return {"local": False, "trusted": False, "fingerprint": ""}
+        return {"local": False, "trusted": False, "fingerprint": "", "lines": set()}
+
+
+def _known_hosts_entries() -> list[tuple[int, list[str] | None]]:
+    """(line number, host names) for each entry in fsbackup's known_hosts.
+    Names is None for a hashed entry ("|1|…", written when ssh's HashKnownHosts
+    is on), whose host can't be recovered. fs-trust-host.sh writes plain entries.
+    Comments and marker lines (@cert-authority, @revoked) are skipped."""
+    entries: list[tuple[int, list[str] | None]] = []
+    try:
+        with _KNOWN_HOSTS.open(errors="replace") as f:
+            for n, line in enumerate(f, 1):
+                field = line.split(None, 1)[0] if line.strip() else ""
+                if not field or field.startswith(("#", "@")):
+                    continue
+                entries.append((n, None if field.startswith("|") else field.split(",")))
+    except OSError:
+        pass
+    return entries
+
+
+def _hosts_overview(target_hosts: list[str]) -> tuple[list[str], dict, int]:
+    """For Configuration → Hosts (#137): the trusted hosts that aren't in
+    targets.yml (trusted before their targets were added, or kept after they
+    were removed), the key status of every listed host, and how many hashed
+    entries match none of them (trusted, but the name can't be shown).
+    An entry that names a targets.yml host, e.g. "host,192.0.2.10", is that host's."""
+    entries = _known_hosts_entries()
+    listed = set(target_hosts)
+    others: list[str] = []
+    for _, names in entries:
+        if names is None or listed.intersection(names):
+            continue
+        name = next((n for n in names if _HOSTNAME_RE.match(n) or _KH_PORT_RE.match(n)), None)
+        if name and name not in others and not _is_local_host(name):
+            others.append(name)
+    others.sort()
+    host_keys = {h: _host_key_status(h) for h in target_hosts + others}
+    matched = set().union(*(k["lines"] for k in host_keys.values()))
+    unnamed = sum(1 for n, names in entries if names is None and n not in matched)
+    return others, host_keys, unnamed
 
 
 def _run_trust_script(*args: str) -> tuple[int, str]:
@@ -1449,7 +1491,7 @@ async def api_hosts_trust(request: Request, host: str = Form(...), fingerprint: 
 
 
 @app.get("/configuration", response_class=HTMLResponse)
-async def configuration_page(request: Request, tab: str = "hosts"):
+async def configuration_page(request: Request, tab: str = "hosts", saved: str = ""):
     targets = load_targets()
 
     # Extract unique hosts from all classes
@@ -1461,7 +1503,11 @@ async def configuration_page(request: Request, tab: str = "hosts"):
             if h and h not in seen:
                 seen.add(h)
                 hosts.append(h)
-    host_keys = {h: _host_key_status(h) for h in hosts} if tab == "hosts" else {}
+    other_hosts: list[str] = []
+    host_keys: dict = {}
+    unnamed_keys = 0
+    if tab == "hosts":
+        other_hosts, host_keys, unnamed_keys = _hosts_overview(hosts)
 
     # Build per-target ZFS dataset size (used bytes, including snapshots).
     # One `zfs list` call for all datasets under SNAPSHOT_ROOT.
@@ -1497,7 +1543,10 @@ async def configuration_page(request: Request, tab: str = "hosts"):
     return _template_response("configuration.html", {
         "request":        request,
         "tab":            tab,
+        "saved":          saved == "1",
         "hosts":          hosts,
+        "other_hosts":    other_hosts,
+        "unnamed_keys":   unnamed_keys,
         "host_keys":      host_keys,
         "targets":        targets,
         "target_volumes": target_volumes,
