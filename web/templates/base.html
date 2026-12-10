@@ -42,8 +42,11 @@
     /* Scrollbar styling */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: #52525b; border-radius: 3px; }
+    /* cursor: Chromium takes it from the hovered part of a styled scrollbar (#126) */
+    ::-webkit-scrollbar-thumb { background: #52525b; border-radius: 3px; cursor: grab; }
     html.light ::-webkit-scrollbar-thumb { background: #a1a1aa; }
+    ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active,
+    html.light ::-webkit-scrollbar-thumb:hover, html.light ::-webkit-scrollbar-thumb:active { background: #71717a; }
   </style>
   <script>
     // Apply saved theme before first paint

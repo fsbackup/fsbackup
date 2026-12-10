@@ -110,8 +110,11 @@ sudo /opt/fsbackup/utils/fs-trust-host.sh <hostname>
 `fs-trust-host.sh` will print the fingerprint of the trusted key. Verify it matches the
 host before proceeding.
 
-**From the web UI:** Configuration → Hosts lists each host's trust state. Click **Trust…**
-next to a host (or enter a new one under *Trust a host key*) to scan it. The UI shows the
+**From the web UI:** Configuration → Hosts lists each host in `targets.yml` with its trust
+state, followed by any other host whose key is already trusted (marked *not in targets.yml*,
+e.g. a host trusted before its targets were added). Keys that ssh itself saved in hashed form
+can't be named, so they are only counted below the table. Click **Trust…** next to a host
+(or enter a new one under *Trust a host key*) to scan it. The UI shows the
 ed25519 fingerprint; compare it with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on
 the host, then confirm. The key is only written if the host still presents that exact
 fingerprint. Scanning an already-trusted host warns if its key has changed.
