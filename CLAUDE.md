@@ -173,6 +173,8 @@ The `fsbackup` user runs most services. Exceptions:
   even for root. Never build a temp file in /tmp and `mv` it in (tmpfs/PrivateTmp make that a copy), and never `chmod`/`chgrp`
   a path in the textfile dir. A script that builds its file over a run keeps a private scratch file and ends with
   `prom_write "$PROM_FILE" <"$PROM_TMP"`. A failed write is logged; it never fails the job. The web UI's twin is `_prom_write()`.
+  Exception: the `remote/` scripts run on other hosts, where `lib/` is not installed, so they stay self-contained and do their own
+  write (temp file in the textfile dir, `mv -fT`). Don't make them source `lib/`.
 - Reading a `.prom` file back (runner counters, doctor's scrub check): the textfile dir is writable by fsbackup and the `nodeexp_txt` group (sticky where fs-install.sh or fs-nodeexp-fix.sh set it up; don't count on it), so the contents are untrusted. Read only a regular, non-symlink file under `timeout`; accept only exact `metric{labels} <number>` lines with labels matching the ID charset; never let a read value reach `$(( ))` unvalidated (bash evaluates `a[$(cmd)]` there) and use `10#` for integers; write with `prom_write` (#121).
 - AWS CLI calls use `--profile fsbackup`
 
