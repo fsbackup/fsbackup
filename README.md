@@ -178,6 +178,7 @@ Repository path: **bin/**
 | `fs-retention.sh` | Prune old snapshots | Destroys ZFS snapshots older than the configured KEEP_* limits per class per snapshot type. |
 | `fs-db-export.sh` | Export databases | Dumps databases via `docker exec` to an export directory before backup runs, ensuring a consistent snapshot. Runs as root. |
 | `fs-logrotate-metric.sh` | Log rotation health | Hourly via `fsbackup-logrotate-metric.timer`, as `fsbackup`. Checks that `/etc/logrotate.d/fsbackup` is valid and that no log in `LOG_DIR` has gone unrotated (first entry older than 2 days); writes `fsbackup_logrotate.prom` for the dashboard's Log Rotation panel. | — |
+| `fs-zpool-metric.sh` | Pool capacity | Every 15 minutes via `fsbackup-zpool-metric.timer`, as `fsbackup`. Records the backup pool's size, allocated and free space (`zpool list`) and the snapshot root's used and available space (`zfs list`, the same numbers as the web UI's Volumes tab); writes `fsbackup_zpool.prom`. |
 | `fs-scrub-check.sh` | Scrub the pool | Monthly via `fsbackup-scrub.timer` (5th, 03:00). Runs `zpool scrub -w` on the backup pool, then fails the unit if the pool or a vdev isn't ONLINE, any error counter is non-zero, the scrub repaired data or found errors, or `zpool status` reports data errors. Writes Prometheus metrics. Runs as root. |
 | `fs-install.sh` | Bare-metal installer | Installs fsbackup to `/opt/fsbackup`, creates the `fsbackup` user, configures ZFS delegation, sudoers drop-in, and systemd units. |
 | `fs-schedule-apply.sh` | Apply schedule | Writes `OnCalendar=` systemd drop-in overrides from `CLASS*_*_SCHEDULE` variables in `fsbackup.conf`. |
@@ -436,6 +437,19 @@ Written hourly to `fsbackup_logrotate.prom` (runs as `fsbackup`). Logs rotate da
 | `fsbackup_logrotate_stale_logs` | — | Non-empty logs whose first entry is older than the max age |
 | `fsbackup_logrotate_oldest_entry_age_seconds` | — | Age of the oldest first entry across non-empty logs (healthy: under ~25h) |
 | `fsbackup_logrotate_checked_seconds` | — | When the check last ran |
+
+### Pool capacity metrics (`fs-zpool-metric.sh`)
+
+Written every 15 minutes to `fsbackup_zpool.prom` (runs as `fsbackup`). The pool is `ZFS_POOL` if set, otherwise the pool holding `SNAPSHOT_ROOT`. If a query fails, the previous file is left in place; `fsbackup_zpool_checked_seconds` shows how old it is.
+
+| Metric | Labels | Description |
+|--------|--------|-------------|
+| `fsbackup_zpool_size_bytes` | `pool` | Pool size (`zpool list` SIZE) |
+| `fsbackup_zpool_allocated_bytes` | `pool` | Allocated space (`zpool list` ALLOC). `allocated / size` is the pool's CAP; alert at around 80%, since ZFS slows down as a pool fills. |
+| `fsbackup_zpool_free_bytes` | `pool` | Unallocated space (`zpool list` FREE) |
+| `fsbackup_snapshot_root_used_bytes` | `dataset` | Space used under `SNAPSHOT_ROOT`: every target, snapshots included (`zfs list` USED) |
+| `fsbackup_snapshot_root_available_bytes` | `dataset` | Space still available there, net of raidz parity, quotas and reserved slop (`zfs list` AVAIL). `used / (used + available)` is the web UI's "% used". |
+| `fsbackup_zpool_checked_seconds` | `pool` | When the check last ran |
 
 ### Retention metrics (`fs-retention.sh`)
 
