@@ -49,6 +49,16 @@ class1:
     source: /docker/volumes/prometheus/prometheus_data/snapshots/current_snapshot  # link kept by remote/fs-prometheus-prebackup.sh
     type: dir
 
+  - id: appserver.headscale.db
+    host: appserver
+    source: /exports/headscale  # consistent db.sqlite copy made by remote/fs-headscale-prebackup.sh
+    type: dir
+
+  - id: appserver.mosquitto.db
+    host: appserver
+    source: /exports/mosquitto  # mosquitto.db copy made by remote/fs-mosquitto-prebackup.sh
+    type: dir
+
   # =============
   # nas (remote)
   # =============

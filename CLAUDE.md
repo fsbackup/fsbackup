@@ -98,7 +98,8 @@ The default is the Debian/Ubuntu `prometheus-node-exporter` dir, which the packa
 | `fs-target-rename.sh` | `utils/` | manual + web UI (Configuration > Targets > Rename) |
 | `fs-export-s3.sh` | `s3/` | systemd timer (`fsbackup-s3-export.timer`) |
 | `fsbackup_remote_init.sh` | `remote/` | run ON remote host to set up backup user |
-| `fs-prometheus-prebackup.sh`, `fs-victoriametrics-prebackup.sh` | `remote/` | ON the Prometheus/VictoriaMetrics host, as root, from `remote/systemd/*-prebackup.timer` (00:55/00:56): snapshot, relative `current_snapshot` link, prune to `KEEP_SNAPSHOTS` (3). Self-contained (no `lib/log.sh` on remote hosts); installed copies live in `/usr/local/sbin/` and must be redeployed by hand after changes |
+| `fs-prometheus-prebackup.sh`, `fs-victoriametrics-prebackup.sh` | `remote/` | ON the Prometheus/VictoriaMetrics host, as root, from `remote/systemd/{prometheus,victoriametrics}-prebackup.timer` (00:55/00:56): snapshot, relative `current_snapshot` link, prune to `KEEP_SNAPSHOTS` (3). Self-contained (no `lib/log.sh` on remote hosts); installed copies live in `/usr/local/sbin/` and must be redeployed by hand after changes |
+| `fs-headscale-prebackup.sh`, `fs-mosquitto-prebackup.sh` | `remote/` | ON the Headscale/Mosquitto host, as root, from `remote/systemd/{headscale,mosquitto}-prebackup.timer` (01:30/01:31): verified copy into `/exports/<app>/` (`root:backup` 0750, file 0640) that the target pulls; previous copy kept on failure. Headscale uses `sqlite3 -readonly … .backup` (needs the sqlite3 CLI), Mosquitto a plain `cp` + header check (its autosave recreates `mosquitto.db` 0600, so ACLs can't work). Same self-contained/redeploy-by-hand rules as above |
 
 ---
 
