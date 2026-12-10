@@ -211,5 +211,16 @@ rather than written as 0.
 | `fsbackup_logrotate_oldest_entry_age_seconds` | Age of the oldest first entry across non-empty logs |
 | `fsbackup_logrotate_checked_seconds` | When the check last ran |
 
+**Pool capacity metrics** (`fsbackup_zpool.prom`, written every 15 minutes by `fs-zpool-metric.sh`):
+
+| Metric | Description |
+|--------|-------------|
+| `fsbackup_zpool_size_bytes{pool}` | Pool size (`zpool list` SIZE) |
+| `fsbackup_zpool_allocated_bytes{pool}` | Allocated space (`zpool list` ALLOC); `allocated / size` is the pool's CAP |
+| `fsbackup_zpool_free_bytes{pool}` | Unallocated space (`zpool list` FREE) |
+| `fsbackup_snapshot_root_used_bytes{dataset}` | Space used under `SNAPSHOT_ROOT`, snapshots included (`zfs list` USED) |
+| `fsbackup_snapshot_root_available_bytes{dataset}` | Space still available there (`zfs list` AVAIL) |
+| `fsbackup_zpool_checked_seconds{pool}` | When the check last ran |
+
 A Grafana dashboard is included at `conf/grafana-dashboard.json`. The datasource UID in
 that file is instance-specific and must be remapped on import.

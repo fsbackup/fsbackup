@@ -134,6 +134,7 @@ the rest are set in the timer unit files.
 | 04:30 | `fsbackup-s3-export` | Encrypt + upload weekly/monthly to S3 |
 | 06:00 | `fsbackup-retention` | Prune old ZFS snapshots (all classes) |
 | hourly | `fsbackup-logrotate-metric` | Check log rotation (`fs-logrotate-metric.sh`), write `fsbackup_logrotate.prom` |
+| every 15 min | `fsbackup-zpool-metric` | Record pool capacity (`fs-zpool-metric.sh`), write `fsbackup_zpool.prom` |
 
 **Weekly (Saturday)**
 
@@ -203,6 +204,8 @@ Summary of the most useful series:
 | `fsbackup_scrub_success{pool}` | 1 if the last scrub check found no problems (alert if 0) |
 | `fsbackup_scrub_last_success_seconds{pool}` | Timestamp of the last clean scrub (alert if older than ~35 days) |
 | `fsbackup_scrub_problems{pool}` | Problems found by the last scrub check |
+| `fsbackup_zpool_allocated_bytes{pool}` / `fsbackup_zpool_size_bytes{pool}` | Pool fullness (alert at around 80%) |
+| `fsbackup_snapshot_root_available_bytes{dataset}` | Space left for backups |
 
 ---
 
