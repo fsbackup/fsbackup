@@ -10,7 +10,7 @@ ZFS-native rsync snapshot backup system for a home lab. Runs bare-metal on the b
 bin/          Core backup scripts (runner, retention, doctor, provision, install, etc.)
 conf/         Config templates (targets.yml.example, fsbackup.conf.example, logrotate.fsbackup)
 docs/         User-facing documentation
-lib/          Shared shell helpers sourced by bin/ and s3/ scripts (log.sh)
+lib/          Shared shell helpers sourced by bin/, s3/ and utils/ scripts (log.sh, prom.sh)
 remote/       Scripts that run ON remote hosts, not the backup server
 s3/           S3 export script
 systemd/      Systemd unit and timer files
@@ -166,9 +166,14 @@ The `fsbackup` user runs most services. Exceptions:
   `log <tag> msg` (file only: detail), `event <tag> msg` (file + stdout: start/end, per-target result, summary),
   `error <tag> msg` (file + stderr, prefixed `ERROR `: errors and warnings), `cmd 2>&1 | log_stream <tag>` (command output to file).
   Never `>>"$LOG_FILE"` directly — the helpers keep the job running if LOG_DIR is unwritable, and drop to fsbackup for the write when run as root.
-- Prometheus metrics: write `.prom` files to node exporter textfile dir, then `mv` atomically
-- Prom file permissions: `chgrp nodeexp_txt ... 2>/dev/null || true` + `chmod 0644`
-- Reading a `.prom` file back (runner counters, doctor's scrub check): the textfile dir is writable by fsbackup and the `nodeexp_txt` group (sticky where fs-install.sh or fs-nodeexp-fix.sh set it up; don't count on it), so the contents are untrusted. Read only a regular, non-symlink file under `timeout`; accept only exact `metric{labels} <number>` lines with labels matching the ID charset; never let a read value reach `$(( ))` unvalidated (bash evaluates `a[$(cmd)]` there) and use `10#` for integers; write with `mv -fT` (#121).
+- Prometheus metrics: write every `.prom` file with `prom_write <dest> [owner] <contents-on-stdin` from `lib/prom.sh`
+  (source it like log.sh; scripts that stop when sourced for tests load it via `${BASH_SOURCE[0]}`). It creates the temp file
+  next to `<dest>` with an O_EXCL open, sets mode 0644 and group `nodeexp_txt` through the open fd (`/proc/self/fd/3`), then
+  `mv -fT`, so the collector never reads a partial file and a name swapped in the group-writable dir can't redirect anything,
+  even for root. Never build a temp file in /tmp and `mv` it in (tmpfs/PrivateTmp make that a copy), and never `chmod`/`chgrp`
+  a path in the textfile dir. A script that builds its file over a run keeps a private scratch file and ends with
+  `prom_write "$PROM_FILE" <"$PROM_TMP"`. A failed write is logged; it never fails the job. The web UI's twin is `_prom_write()`.
+- Reading a `.prom` file back (runner counters, doctor's scrub check): the textfile dir is writable by fsbackup and the `nodeexp_txt` group (sticky where fs-install.sh or fs-nodeexp-fix.sh set it up; don't count on it), so the contents are untrusted. Read only a regular, non-symlink file under `timeout`; accept only exact `metric{labels} <number>` lines with labels matching the ID charset; never let a read value reach `$(( ))` unvalidated (bash evaluates `a[$(cmd)]` there) and use `10#` for integers; write with `prom_write` (#121).
 - AWS CLI calls use `--profile fsbackup`
 
 ---

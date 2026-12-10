@@ -26,6 +26,7 @@ set -o pipefail
 . /etc/fsbackup/fsbackup.conf
 LOG_DIR="${LOG_DIR:-/var/log/fsbackup}"
 . "$(dirname "$(readlink -f "$0")")/../lib/log.sh" || { echo "fs-retention: cannot load lib/log.sh" >&2; exit 2; }
+. "$(dirname "$(readlink -f "$0")")/../lib/prom.sh" || { echo "fs-retention: cannot load lib/prom.sh" >&2; exit 2; }
 
 PRIMARY_SNAPSHOT_ROOT="${SNAPSHOT_ROOT:-/backup/snapshots}"
 ZFS_BASE="${PRIMARY_SNAPSHOT_ROOT#/}"
@@ -143,8 +144,7 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
 fi
 
 # Prometheus metrics
-tmp="$(mktemp)"
-cat >"$tmp" <<EOF
+prom_write "$PROM_OUT" <<EOF || error "retention" "failed to write ${PROM_OUT}"
 # HELP fsbackup_retention_last_run_seconds Unix timestamp of last retention run
 # TYPE fsbackup_retention_last_run_seconds gauge
 fsbackup_retention_last_run_seconds $(date +%s)
@@ -169,8 +169,5 @@ fsbackup_retention_failed_total ${FAILED}
 # TYPE fsbackup_retention_duration_seconds gauge
 fsbackup_retention_duration_seconds ${DURATION}
 EOF
-chgrp nodeexp_txt "$tmp" 2>/dev/null || true
-chmod 0644 "$tmp"
-mv "$tmp" "$PROM_OUT"
 
 exit "$EXIT_CODE"

@@ -42,6 +42,8 @@ set -o pipefail
 # body when sourced, so tests can call them against a scratch directory.
 # =============================================================================
 
+. "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib/prom.sh" || { echo "fs-logrotate-metric: cannot load lib/prom.sh" >&2; return 2 2>/dev/null || exit 2; }
+
 # first_entry_epoch <file> — epoch of the timestamp at the start of the file's
 # first line, or nothing if the file is empty or the line has no timestamp.
 # Regular files only; the read is size- and time-limited.
@@ -84,14 +86,12 @@ config_ok() {
   ! grep -q '^error:' <<<"$out"
 }
 
-# write_prom <out_file> <assoc-array-name> — atomic write: the tmp file is in
-# the same dir (so mv is a rename) with a name node_exporter ignores.
+# write_prom <out_file> <assoc-array-name> — writes the metrics through
+# prom_write (lib/prom.sh): atomic, and safe in the shared textfile dir.
 write_prom() {
   local out="$1"
   local -n _m="$2"
-  local tmp
-  tmp="$(mktemp "$(dirname "$out")/.fsbackup_logrotate.XXXXXX")" || return 1
-  cat >"$tmp" <<EOF
+  prom_write "$out" <<EOF
 # HELP fsbackup_logrotate_ok 1 if the logrotate config is valid and no fsbackup log is stale, 0 otherwise
 # TYPE fsbackup_logrotate_ok gauge
 fsbackup_logrotate_ok ${_m[ok]}
@@ -116,9 +116,6 @@ fsbackup_logrotate_oldest_entry_age_seconds ${_m[oldest_age]}
 # TYPE fsbackup_logrotate_checked_seconds gauge
 fsbackup_logrotate_checked_seconds ${_m[checked]}
 EOF
-  chgrp nodeexp_txt "$tmp" 2>/dev/null || true
-  chmod 0644 "$tmp"
-  mv -fT "$tmp" "$out" || { rm -f "$tmp"; return 1; }
 }
 
 # Stop here when sourced (tests); everything below is the actual run.

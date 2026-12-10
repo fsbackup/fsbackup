@@ -37,6 +37,8 @@ set -o pipefail
 # body when sourced, so tests can call them with stub zpool/zfs commands.
 # =============================================================================
 
+. "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib/prom.sh" || { echo "fs-zpool-metric: cannot load lib/prom.sh" >&2; return 2 2>/dev/null || exit 2; }
+
 POOL_RE='^[A-Za-z][A-Za-z0-9_.:-]*$'
 DATASET_RE='^[A-Za-z][A-Za-z0-9_.:-]*(/[A-Za-z0-9_.:-]+)*$'
 
@@ -67,14 +69,13 @@ query_dataset() {
   printf '%s %s\n' "$used" "$avail"
 }
 
-# write_prom <out_file> <assoc-array-name> — atomic write: the tmp file is in
-# the same dir (so mv is a rename) with a name node_exporter ignores.
+# write_prom <out_file> <assoc-array-name> — writes the metrics through
+# prom_write (lib/prom.sh): atomic, and safe in the shared textfile dir.
 write_prom() {
   local out="$1"
   local -n _m="$2"
-  local tmp p="pool=\"${_m[pool]}\"" d="dataset=\"${_m[dataset]}\""
-  tmp="$(mktemp "$(dirname "$out")/.fsbackup_zpool.XXXXXX")" || return 1
-  if ! cat >"$tmp" <<EOF
+  local p="pool=\"${_m[pool]}\"" d="dataset=\"${_m[dataset]}\""
+  prom_write "$out" <<EOF
 # HELP fsbackup_zpool_size_bytes Pool size reported by zpool list (SIZE)
 # TYPE fsbackup_zpool_size_bytes gauge
 fsbackup_zpool_size_bytes{${p}} ${_m[size]}
@@ -99,12 +100,6 @@ fsbackup_snapshot_root_available_bytes{${d}} ${_m[avail]}
 # TYPE fsbackup_zpool_checked_seconds gauge
 fsbackup_zpool_checked_seconds{${p}} ${_m[checked]}
 EOF
-  then
-    rm -f "$tmp"; return 1
-  fi
-  chgrp nodeexp_txt "$tmp" 2>/dev/null || true
-  chmod 0644 "$tmp"
-  mv -fT "$tmp" "$out" || { rm -f "$tmp"; return 1; }
 }
 
 # Stop here when sourced (tests); everything below is the actual run.

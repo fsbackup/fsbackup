@@ -21,6 +21,7 @@ set -o pipefail
 . /etc/fsbackup/fsbackup.conf
 LOG_DIR="${LOG_DIR:-/var/log/fsbackup}"
 . "$(dirname "$(readlink -f "$0")")/../lib/log.sh" || { echo "fs-runner: cannot load lib/log.sh" >&2; exit 2; }
+. "$(dirname "$(readlink -f "$0")")/../lib/prom.sh" || { echo "fs-runner: cannot load lib/prom.sh" >&2; exit 2; }
 
 CONFIG_FILE="/etc/fsbackup/targets.yml"
 # LOG_FILE is set by log_init after --class is parsed (backup-<class>.log)
@@ -349,11 +350,10 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   rm -f "$PROM_TMP"
   log "runner" "dry-run: metrics not written (${PROM_FILE} unchanged)"
 else
-  chgrp nodeexp_txt "$PROM_TMP" 2>/dev/null || true
-  chmod 0644 "$PROM_TMP"
-  # -T: rename onto PROM_FILE itself; without it a symlink to a directory planted
-  # there would receive the file and the metric would silently not update.
-  mv -fT "$PROM_TMP" "$PROM_FILE" || { rm -f "$PROM_TMP"; error "runner" "failed to write ${PROM_FILE}"; }
+  # PROM_TMP is a private scratch file built up during the run; prom_write
+  # installs a copy next to PROM_FILE and renames it into place.
+  prom_write "$PROM_FILE" <"$PROM_TMP" || error "runner" "failed to write ${PROM_FILE}"
+  rm -f "$PROM_TMP"
 fi
 
 # The class result is fsbackup_runner_last_exit_code{class} above. (Up to v2.2

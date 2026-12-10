@@ -26,6 +26,7 @@ set -o pipefail
 . /etc/fsbackup/fsbackup.conf
 LOG_DIR="${LOG_DIR:-/var/log/fsbackup}"
 . "$(dirname "$(readlink -f "$0")")/../lib/log.sh" || { echo "fs-export-s3: cannot load lib/log.sh" >&2; exit 2; }
+. "$(dirname "$(readlink -f "$0")")/../lib/prom.sh" || { echo "fs-export-s3: cannot load lib/prom.sh" >&2; exit 2; }
 
 S3_BUCKET="${S3_BUCKET:-}"
 S3_SKIP_CLASSES="${S3_SKIP_CLASSES:-class3}"
@@ -229,9 +230,9 @@ fsbackup_s3_bytes_total ${BYTES_TOTAL}
 fsbackup_s3_duration_seconds ${DURATION}
 EOF
 
-chgrp nodeexp_txt "$PROM_TMP" 2>/dev/null || true
-chmod 0644 "$PROM_TMP"
-mv "$PROM_TMP" "$PROM_OUT"
+# PROM_TMP is a private scratch file (removed by the EXIT trap); prom_write
+# installs a copy next to PROM_OUT and renames it into place.
+prom_write "$PROM_OUT" <"$PROM_TMP" || error "s3-export" "failed to write ${PROM_OUT}"
 
 event "s3-export" "S3 export complete: uploaded=${UPLOADED} skipped=${SKIPPED} failed=${FAILED} bytes=${BYTES_TOTAL} duration=${DURATION}s"
 exit "$EXIT_CODE"

@@ -99,10 +99,13 @@ else
 fi
 
 # ------------------------------------------------------------------
-# Metrics (atomic write)
+# Metrics (prom_write: atomic, safe for root in the shared textfile dir).
+# Loaded here, not at the top, and failures only warn: a metrics problem
+# must not stop the export or its retention.
 # ------------------------------------------------------------------
-tmp="$(mktemp)"
-cat >"$tmp" <<EOF
+if ! . "$(dirname "$(readlink -f "$0")")/../lib/prom.sh"; then
+  echo "WARN: cannot load lib/prom.sh; metrics not written" >&2
+elif ! prom_write "$METRICS_FILE" "$BACKUP_USER:nodeexp_txt" <<EOF
 # HELP fsbackup_db_export_success Last DB export success (1=ok,0=fail)
 # TYPE fsbackup_db_export_success gauge
 fsbackup_db_export_success{db="${DB_NAME}",engine="${DB_ENGINE}",host="${HOST}"} $((STATUS == 0))
@@ -115,10 +118,9 @@ fsbackup_db_export_last_timestamp{db="${DB_NAME}",engine="${DB_ENGINE}",host="${
 # TYPE fsbackup_db_export_size_bytes gauge
 fsbackup_db_export_size_bytes{db="${DB_NAME}",engine="${DB_ENGINE}",host="${HOST}"} ${SIZE}
 EOF
-
-chmod 0644 "$tmp" 2>/dev/null || true
-chown "$BACKUP_USER":nodeexp_txt "$tmp" 2>/dev/null || true
-mv "$tmp" "$METRICS_FILE"
+then
+  echo "WARN: failed to write ${METRICS_FILE}" >&2
+fi
 
 # ------------------------------------------------------------------
 # Retention (keep newest N)
