@@ -235,7 +235,7 @@ target-level panels.
 | Top | Tiles for failed targets, orphan snapshots, missing datasets, pool used, time to full and data protected; the targets whose last run failed, with their rsync result and last success; the last result of every scheduled job |
 | Targets | Every target: last result, last success and run, size, and what the last run transferred, created and deleted |
 | Capacity & growth | Pool size, allocation and free space, usage over time, protected data per class, largest and most-changed targets |
-| Retention & offsite | Last retention and S3 export runs, snapshots on disk over time, and each target's latest weekly and monthly upload |
+| Retention & offsite | Last retention run (snapshots on disk, destroyed, failed) and last S3 export run; each target's latest weekly and monthly upload |
 | Database exports & monitoring snapshots | `fs-db-export.sh` results, and the Prometheus/VictoriaMetrics pre-backup hooks from `remote/` where installed |
 | Pool health & maintenance | Last scrub and its errors, log rotation, doctor run time |
 
