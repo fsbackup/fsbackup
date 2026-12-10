@@ -140,14 +140,13 @@ picked up on the next scrape.
 | `fsbackup_runner_last_exit_code{class}` | 0 if all targets succeeded, 1 if any failed |
 | `fsbackup_runner_run_scope{class}` | 1 = full class run, 0 = single-target run |
 
-**Doctor metrics** (`fsbackup_doctor_<class>.prom`, plus shared orphan/health files):
+**Doctor metrics** (`fsbackup_doctor_<class>.prom`, one per class, plus the shared `fsbackup_orphans.prom`):
 
 | Metric | Description |
 |--------|-------------|
 | `fsbackup_orphan_snapshots_total` | Datasets whose target is no longer in `targets.yml`. Alert if > 0. |
 | `fsbackup_doctor_missing_datasets{class}` | Targets in `targets.yml` with no provisioned dataset |
 | `fsbackup_doctor_duration_seconds{class}` | Wall-clock seconds the doctor run took |
-| `fsbackup_nodeexp_health` | 1 if the textfile collector directory is writable |
 | `fsbackup_ssh_host_key_present{host,fingerprint}` | 1 if the host's SSH key is trusted (written by `fs-trust-host.sh`) |
 
 **Retention metrics** (`fsbackup_retention.prom`):

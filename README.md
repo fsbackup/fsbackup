@@ -400,9 +400,12 @@ All metrics are written as textfile collector `.prom` files to `NODEEXP_DIR` (se
 
 ### Doctor metrics (`fs-doctor.sh`)
 
+Each class's run writes `fsbackup_doctor_<class>.prom`. The orphan scan covers every class, so each run rewrites the shared `fsbackup_orphans.prom` with the same count.
+
 | Metric | Labels | Description |
 |--------|--------|-------------|
 | `fsbackup_orphan_snapshots_total` | — | Count of ZFS datasets belonging to targets no longer in `targets.yml`. Alert if > 0. |
+| `fsbackup_doctor_missing_datasets` | `class` | Targets in `targets.yml` with no provisioned dataset (the runner provisions them on its next run) |
 | `fsbackup_doctor_duration_seconds` | `class` | How long the doctor run took, in seconds |
 
 The doctor also reads the scrub metrics below and prints a "ZFS scrub" line: WARN if the last scrub check failed, if there is no result yet, or if the last clean scrub is older than `SCRUB_MAX_AGE_DAYS` (default 35).

@@ -212,5 +212,5 @@ FastAPI + HTMX + Tailwind CDN. `fsbackup-web.service` on `0.0.0.0:8080`.
 
 - `grafana.data` rsync fails nightly with exit 24 (`grafana.db-journal` vanishes mid-transfer). Fix: add `--exclude=grafana.db-journal` to target rsync_opts.
 - Stale broken symlinks in `/etc/systemd/system/timers.target.wants/` for old v1.x units — harmless, can be cleaned up with `find /etc/systemd/system -xtype l -delete`.
-- `#52` — parallel doctor runs, race on shared prom files (low priority)
+- Every class's doctor run repeats the orphan scan, which covers all classes: each rewrites `fsbackup_orphans.prom` with the same count, and `fs-orphans.log` gets one copy of each orphan per class. Harmless; the per-class metrics are in `fsbackup_doctor_<class>.prom` (the shared `fsbackup_doctor_duration.prom` of v2.3 and earlier is removed by the doctor).
 - `#66` — TrueNAS SCALE support (backburner)

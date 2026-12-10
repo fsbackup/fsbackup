@@ -9,6 +9,10 @@ set -o pipefail
 # and also written, timestamped, to $LOG_DIR/doctor-<class>.log so past runs
 # rotate and can be browsed. Orphan datasets are appended to
 # $LOG_DIR/fs-orphans.log (shared by all classes).
+#
+# Metrics: fsbackup_doctor_<class>.prom (one file per class, so runs of
+# different classes don't overwrite each other) and fsbackup_orphans.prom
+# (the orphan scan covers every class, so any run writes the same count).
 # =============================================================================
 
 CONFIG_FILE="/etc/fsbackup/targets.yml"
@@ -19,8 +23,11 @@ CLASS=""
 . /etc/fsbackup/fsbackup.conf
 LOG_DIR="${LOG_DIR:-/var/log/fsbackup}"
 NODEEXP_DIR="${NODEEXP_DIR:-/var/lib/prometheus/node-exporter}"   # textfile collector dir
-NODEEXP_METRIC="${NODEEXP_DIR}/fsbackup_nodeexp_health.prom"
 ORPHAN_METRIC="${NODEEXP_DIR}/fsbackup_orphans.prom"
+# Up to v2.3 every class wrote this one file, so only the last class's values
+# survived. Removed on each run: alongside the per-class file it would
+# duplicate that class's series.
+LEGACY_DOCTOR_METRIC="${NODEEXP_DIR}/fsbackup_doctor_duration.prom"
 . "$(dirname "$(readlink -f "$0")")/../lib/log.sh" || { echo "fs-doctor: cannot load lib/log.sh" >&2; exit 2; }
 PRIMARY_SNAPSHOT_ROOT="${SNAPSHOT_ROOT:-/backup/snapshots}"
 
@@ -39,6 +46,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -n "$CLASS" ]] || usage
+# The class names files (log, metrics) and goes into a yq expression.
+[[ "$CLASS" =~ ^[A-Za-z0-9._-]+$ && "$CLASS" != .* ]] || { echo "fs-doctor: invalid --class: $CLASS" >&2; exit 2; }
+DOCTOR_METRIC="${NODEEXP_DIR}/fsbackup_doctor_${CLASS}.prom"
 log_init "doctor-${CLASS}"
 
 # say <text>: one report line — stdout (journald) and the doctor log file.
@@ -56,6 +66,31 @@ row() {
 # orphan_log <msg>: append to the shared fs-orphans.log instead of doctor-<class>.log.
 orphan_log() {
   LOG_FILE="$ORPHAN_LOG" log "orphans" "$@"
+}
+
+# write_prom <dest>: write stdin to the metrics file <dest> atomically. The
+# temp file is in the same directory, so mv is a rename (a temp file in /tmp
+# can be copied across filesystems and read half-written); its name does not
+# end in .prom, so the collector skips it.
+write_prom() {
+  local dest="$1" tmp
+  if ! tmp="$(mktemp "${dest%/*}/.${dest##*/}.XXXXXX")"; then
+    error "doctor" "metrics not written: cannot create a temp file in ${dest%/*}"
+    cat >/dev/null
+    return 1
+  fi
+  if ! cat >"$tmp"; then
+    rm -f "$tmp"
+    error "doctor" "metrics not written: cannot write ${tmp}"
+    return 1
+  fi
+  chgrp nodeexp_txt "$tmp" 2>/dev/null || true
+  chmod 0644 "$tmp"
+  if ! mv -fT "$tmp" "$dest"; then
+    rm -f "$tmp"
+    error "doctor" "metrics not written: cannot replace ${dest}"
+    return 1
+  fi
 }
 
 START_TS=$(date +%s.%N)
@@ -165,13 +200,11 @@ while read -r d; do
   fi
 done < <(find "$PRIMARY_SNAPSHOT_ROOT" -mindepth 2 -maxdepth 2 -type d)
 
-tmp="$(mktemp)"
-cat >"$tmp" <<EOF
+write_prom "$ORPHAN_METRIC" <<EOF
+# HELP fsbackup_orphan_snapshots_total Datasets under SNAPSHOT_ROOT whose target is not in targets.yml
+# TYPE fsbackup_orphan_snapshots_total gauge
 fsbackup_orphan_snapshots_total ${ORPHAN_COUNT}
 EOF
-chgrp nodeexp_txt "$tmp" 2>/dev/null || true
-chmod 0644 "$tmp"
-mv "$tmp" "$ORPHAN_METRIC"
 
 # -----------------------------------------------------------------------------
 # ZFS SCRUB (pool-level; reads fsbackup_scrub.prom from fs-scrub-check.sh)
@@ -247,8 +280,10 @@ say
 END_TS=$(date +%s.%N)
 DURATION=$(awk "BEGIN {print $END_TS - $START_TS}")
 
-tmp="$(mktemp)"
-cat >"$tmp" <<EOF
+# Remove the legacy shared file first: for a moment a class has no series,
+# rather than having it twice. rm -f on a symlink removes only the link.
+rm -f -- "$LEGACY_DOCTOR_METRIC" 2>/dev/null || true
+write_prom "$DOCTOR_METRIC" <<EOF
 # HELP fsbackup_doctor_duration_seconds Duration of fsbackup doctor run
 # TYPE fsbackup_doctor_duration_seconds gauge
 fsbackup_doctor_duration_seconds{class="$CLASS"} ${DURATION}
@@ -256,9 +291,6 @@ fsbackup_doctor_duration_seconds{class="$CLASS"} ${DURATION}
 # TYPE fsbackup_doctor_missing_datasets gauge
 fsbackup_doctor_missing_datasets{class="$CLASS"} ${MISSING_DATASETS}
 EOF
-chgrp nodeexp_txt "$tmp" 2>/dev/null || true
-chmod 0644 "$tmp"
-mv "$tmp" "${NODEEXP_DIR}/fsbackup_doctor_duration.prom"
 
 event "doctor" "Doctor complete: class=${CLASS} ok=${PASS} warn=${WARN} fail=${FAIL} missing_datasets=${MISSING_DATASETS} orphans=${ORPHAN_COUNT} duration=${DURATION}s"
 
