@@ -128,7 +128,7 @@ S3_REGION  = os.environ.get("S3_REGION",  "us-west-2")
 PRESIGN_TTL = 3600  # seconds
 
 # Point boto3 at the fsbackup user's credential store if not already set.
-# This allows the app to run as any user (e.g. crash during dev) as long as
+# This allows the app to run as any user (e.g. a developer's own account during dev) as long as
 # that user has read ACL on the files.
 _aws_creds_dir = "/var/lib/fsbackup/.aws"
 os.environ.setdefault("AWS_SHARED_CREDENTIALS_FILE", f"{_aws_creds_dir}/credentials")
