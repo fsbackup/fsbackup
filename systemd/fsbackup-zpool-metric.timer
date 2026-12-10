@@ -1,0 +1,11 @@
+[Unit]
+Description=fsbackup pool capacity metric timer
+
+[Timer]
+# Every 15 minutes: usage moves mostly during the nightly runs, and the
+# dashboard's growth graph wants more than one point an hour.
+OnCalendar=*:0/15
+Persistent=true
+
+[Install]
+WantedBy=timers.target

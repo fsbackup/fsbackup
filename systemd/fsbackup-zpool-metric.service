@@ -1,0 +1,12 @@
+[Unit]
+Description=fsbackup pool capacity metric
+
+[Service]
+UMask=0022
+Type=oneshot
+# zpool list / zfs list are read-only and need no root; writes
+# fsbackup_zpool.prom (the textfile dir is writable by fsbackup).
+User=fsbackup
+Group=fsbackup
+ExecStart=/opt/fsbackup/bin/fs-zpool-metric.sh
+SyslogIdentifier=fsbackup-zpool-metric
