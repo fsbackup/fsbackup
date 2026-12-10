@@ -10,6 +10,7 @@ import secrets
 import shutil
 import stat
 import subprocess
+import tempfile
 import threading
 import time
 import yaml
@@ -109,6 +110,37 @@ def _resolve_prom_dir(conf_path: Path = FSBACKUP_CONF) -> Path:
 
 _LOG_DIR = _resolve_log_dir()
 PROM_DIR = _resolve_prom_dir()
+
+
+def _prom_write(dest: Path, text: str) -> None:
+    """Atomically replace a textfile-collector file (the Python twin of
+    prom_write in lib/prom.sh).
+
+    The textfile dir is writable by the nodeexp_txt group, so a fixed temp
+    name there could be a planted symlink that a plain write would follow.
+    mkstemp creates a new file next to dest with O_EXCL (never an existing
+    file or link); its group and mode are set through the open fd; os.replace
+    renames it onto dest (replacing a symlink there, not following it).
+    Raises on failure and removes the temp file; the old dest stays.
+    """
+    fd, tmp = tempfile.mkstemp(dir=dest.parent, prefix=f".{dest.name}.")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+            f.flush()
+            try:
+                import grp
+                os.fchown(f.fileno(), -1, grp.getgrnam("nodeexp_txt").gr_gid)
+            except (KeyError, OSError):
+                pass
+            os.fchmod(f.fileno(), 0o644)
+        os.replace(tmp, dest)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 # Retention policy (days) per tier — used to compute expiration dates
 RETENTION = {
@@ -943,17 +975,12 @@ async def api_orphans_delete(
         try:
             remaining = list_orphan_datasets()
             count = len(remaining)
-            prom_path = PROM_DIR / "fsbackup_orphans.prom"
-            tmp = prom_path.with_suffix(".prom.tmp")
-            tmp.write_text(f"fsbackup_orphan_snapshots_total {count}\n")
-            try:
-                import grp
-                gid = grp.getgrnam("nodeexp_txt").gr_gid
-                os.chown(tmp, -1, gid)
-            except (KeyError, AttributeError, OSError):
-                pass
-            tmp.chmod(0o644)
-            tmp.rename(prom_path)
+            _prom_write(
+                PROM_DIR / "fsbackup_orphans.prom",
+                "# HELP fsbackup_orphan_snapshots_total Datasets under SNAPSHOT_ROOT whose target is not in targets.yml\n"
+                "# TYPE fsbackup_orphan_snapshots_total gauge\n"
+                f"fsbackup_orphan_snapshots_total {count}\n",
+            )
         except Exception:
             pass  # non-fatal — metric self-corrects on next doctor run
 

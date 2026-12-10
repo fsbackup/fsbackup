@@ -38,6 +38,8 @@ set -o pipefail
 # scrub_write_prom at a scratch file.
 # =============================================================================
 
+. "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../lib/prom.sh" || { echo "fs-scrub-check: cannot load lib/prom.sh" >&2; return 2 2>/dev/null || exit 2; }
+
 # -----------------------------------------------------------------------------
 # scrub_parse_status — evaluate `zpool status -p <pool>` text read from stdin.
 #
@@ -209,18 +211,15 @@ scrub_prom_value() {
 }
 
 # scrub_write_prom <out_file> <pool> <assoc-array-name>
-# Writes fsbackup_scrub.prom atomically (tmp + mv). The array holds the values
-# by key: last_run last_success success problems duration scan_errors
-# repaired_bytes device_errors data_errors. Empty/missing keys are left out.
-# The tmp file is made in /tmp (sticky, so nobody else can swap it before the
-# chgrp/chmod), not in the group-writable textfile dir. mv -T renames onto
-# <out_file> itself: without it, a symlink to a directory planted at
-# <out_file> would make root move the tmp file into that directory and the
-# metric would silently not update.
+# Writes fsbackup_scrub.prom through prom_write (lib/prom.sh): atomic, and
+# safe for root in the group-writable textfile dir, since nothing there follows
+# the temp file's name after creating it. The array holds the values by key:
+# last_run last_success success problems duration scan_errors repaired_bytes
+# device_errors data_errors. Empty/missing keys are left out.
 scrub_write_prom() {
   local out="$1" pool="$2"
   local -n _vals="$3"
-  local tmp entry metric key help
+  local entry metric key help
   local -a metrics=(
     "fsbackup_scrub_last_run_seconds|last_run|Unix timestamp when the last scrub check finished"
     "fsbackup_scrub_last_success_seconds|last_success|Unix timestamp of the last scrub check that found no problems"
@@ -233,16 +232,12 @@ scrub_write_prom() {
     "fsbackup_scrub_data_errors|data_errors|Permanent data errors reported by zpool status after the last scrub"
   )
 
-  tmp="$(mktemp)" || return 1
   for entry in "${metrics[@]}"; do
     IFS='|' read -r metric key help <<<"$entry"
     [[ -n "${_vals[$key]:-}" ]] || continue
     printf '# HELP %s %s\n# TYPE %s gauge\n%s{pool="%s"} %s\n\n' \
       "$metric" "$help" "$metric" "$metric" "$pool" "${_vals[$key]}"
-  done >"$tmp"
-  chgrp nodeexp_txt "$tmp" 2>/dev/null || true
-  chmod 0644 "$tmp"
-  mv -fT "$tmp" "$out" || { rm -f "$tmp"; return 1; }
+  done | prom_write "$out"
 }
 
 # Stop here when sourced (tests); everything below is the actual run.

@@ -112,11 +112,17 @@ cat "$TMP_KEYS" >>"$KNOWN_HOSTS"
 echo "Host key trusted: $HOST ($FP)"
 
 # ------------------------------------------------------------------
-# Prometheus metric (atomic; keeps the other hosts' lines)
+# Prometheus metric (keeps the other hosts' lines). prom_write is atomic and
+# safe for root in the shared textfile dir; as root it hands the file to
+# fsbackup so a later run as fsbackup can replace it. Failures only warn:
+# the key is trusted either way.
 # ------------------------------------------------------------------
 mkdir -p "$METRICS_DIR"
 
-tmp="$(mktemp)"
+if ! . "$(dirname "$(readlink -f "$0")")/../lib/prom.sh"; then
+  echo "WARN: cannot load lib/prom.sh; metric not written" >&2
+  exit 0
+fi
 {
   echo "# HELP fsbackup_ssh_host_key_present Whether an SSH host key is trusted (1=yes)"
   echo "# TYPE fsbackup_ssh_host_key_present gauge"
@@ -125,12 +131,7 @@ tmp="$(mktemp)"
       | grep -vF "{host=\"$HOST\"," || true
   fi
   echo "fsbackup_ssh_host_key_present{host=\"$HOST\",fingerprint=\"$FP\"} 1"
-} >"$tmp"
-
-if [[ $EUID -eq 0 ]]; then
-  chown "$FSBACKUP_USER:$GROUP_NODEEXP" "$tmp"
-fi
-chmod 0644 "$tmp" 2>/dev/null || true
-mv "$tmp" "$METRIC_FILE"
+} | prom_write "$METRIC_FILE" "$FSBACKUP_USER:$GROUP_NODEEXP" \
+  || echo "WARN: failed to write $METRIC_FILE" >&2
 
 exit 0

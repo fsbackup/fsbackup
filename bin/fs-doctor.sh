@@ -29,6 +29,7 @@ ORPHAN_METRIC="${NODEEXP_DIR}/fsbackup_orphans.prom"
 # duplicate that class's series.
 LEGACY_DOCTOR_METRIC="${NODEEXP_DIR}/fsbackup_doctor_duration.prom"
 . "$(dirname "$(readlink -f "$0")")/../lib/log.sh" || { echo "fs-doctor: cannot load lib/log.sh" >&2; exit 2; }
+. "$(dirname "$(readlink -f "$0")")/../lib/prom.sh" || { echo "fs-doctor: cannot load lib/prom.sh" >&2; exit 2; }
 PRIMARY_SNAPSHOT_ROOT="${SNAPSHOT_ROOT:-/backup/snapshots}"
 
 ORPHAN_LOG="${LOG_DIR}/fs-orphans.log"
@@ -68,29 +69,10 @@ orphan_log() {
   LOG_FILE="$ORPHAN_LOG" log "orphans" "$@"
 }
 
-# write_prom <dest>: write stdin to the metrics file <dest> atomically. The
-# temp file is in the same directory, so mv is a rename (a temp file in /tmp
-# can be copied across filesystems and read half-written); its name does not
-# end in .prom, so the collector skips it.
+# write_prom <dest>: write stdin to the metrics file <dest> with prom_write
+# (lib/prom.sh: atomic, safe in the shared textfile dir); log a failure.
 write_prom() {
-  local dest="$1" tmp
-  if ! tmp="$(mktemp "${dest%/*}/.${dest##*/}.XXXXXX")"; then
-    error "doctor" "metrics not written: cannot create a temp file in ${dest%/*}"
-    cat >/dev/null
-    return 1
-  fi
-  if ! cat >"$tmp"; then
-    rm -f "$tmp"
-    error "doctor" "metrics not written: cannot write ${tmp}"
-    return 1
-  fi
-  chgrp nodeexp_txt "$tmp" 2>/dev/null || true
-  chmod 0644 "$tmp"
-  if ! mv -fT "$tmp" "$dest"; then
-    rm -f "$tmp"
-    error "doctor" "metrics not written: cannot replace ${dest}"
-    return 1
-  fi
+  prom_write "$1" || { error "doctor" "metrics not written: $1"; return 1; }
 }
 
 START_TS=$(date +%s.%N)
