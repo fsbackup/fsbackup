@@ -508,16 +508,56 @@ _jobs: dict[str, dict] = {}
 _jobs_lock = threading.Lock()
 
 
+# fs-runner.sh exits 0 even when targets fail (the result is in its metrics), so
+# a runner job's outcome comes from its closing summary line.
+_RUNNER_SUMMARY_RE = re.compile(r"fs-runner complete: .* failed=([0-9]+)")
+
+# fs-runner.sh --target exits with this when another run of the class holds
+# its lock (#139).
+_RUNNER_BUSY_RC = 75
+
+
 def _stream_job(key: str, proc: subprocess.Popen) -> None:
     """Background thread: drain proc stdout/stderr into the job's line buffer."""
     job = _jobs[key]
+    is_runner = key.startswith(("runner-", "target-"))
+    failed_targets = 0
     for raw in proc.stdout:  # type: ignore[union-attr]
-        job["lines"].append(raw.rstrip("\n"))
+        line = raw.rstrip("\n")
+        job["lines"].append(line)
+        if is_runner and (m := _RUNNER_SUMMARY_RE.search(line)):
+            failed_targets = int(m.group(1))
     proc.wait()
     with _jobs_lock:
         job["rc"]       = proc.returncode
-        job["status"]   = "done" if proc.returncode == 0 else "failed"
+        job["status"]   = "done" if proc.returncode == 0 and not failed_targets else "failed"
         job["ended_at"] = datetime.now()
+
+
+def _start_job(key: str, cmd: list[str], **extra) -> None:
+    """Start cmd as the Run-page job `key` (raises if it can't be spawned).
+    extra is stored in the job dict, e.g. target= for a single-target run."""
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    with _jobs_lock:
+        _jobs[key] = {
+            "status":     "running",
+            "rc":         None,
+            "started_at": datetime.now(),
+            "ended_at":   None,
+            "lines":      deque(maxlen=_JOB_TAIL_LINES_FOR.get(key, _JOB_TAIL_LINES)),
+            **extra,
+        }
+    threading.Thread(target=_stream_job, args=(key, proc), daemon=True).start()
+
+
+def _job_running(key: str) -> bool:
+    return _jobs.get(key, {}).get("status") == "running"
 
 
 def _job_status(key: str) -> str:
@@ -528,6 +568,35 @@ def _job_status(key: str) -> str:
 def _job_tail(key: str) -> list[str]:
     job = _jobs.get(key)
     return list(job["lines"]) if job else []
+
+
+def _class_target_ids(cls: str) -> list[str]:
+    """Target ids of one class in targets.yml, in file order."""
+    targets = load_targets()
+    entries = targets.get(cls) if isinstance(targets, dict) else None
+    if not isinstance(entries, list):
+        return []
+    return [e["id"] for e in entries
+            if isinstance(e, dict) and isinstance(e.get("id"), str) and _valid_target_id(e["id"])]
+
+
+def _run_state() -> dict:
+    """Statuses and output tails of every Run-page job (page + status poller)."""
+    units = {}
+    for cls in CLASSES:
+        target_job = _jobs.get(f"target-{cls}") or {}
+        units[cls] = {
+            "runner":    _job_status(f"runner-{cls}"),
+            "doctor":    _job_status(f"doctor-{cls}"),
+            "target":    _job_status(f"target-{cls}"),
+            "target_id": target_job.get("target", ""),
+        }
+    keys = list(_JOB_COMMANDS) + [f"target-{cls}" for cls in CLASSES]
+    return {
+        "units":  units,
+        "system": {key: _job_status(key) for key in _SYSTEM_JOBS},
+        "tails":  {key: _job_tail(key) for key in keys},
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -883,40 +952,21 @@ async def api_restore(
 
 @app.get("/run", response_class=HTMLResponse)
 async def run_page(request: Request):
-    units = {}
-    for cls in CLASSES:
-        units[cls] = {
-            "runner": _job_status(f"runner-{cls}"),
-            "doctor": _job_status(f"doctor-{cls}"),
-        }
-    system = {key: _job_status(key) for key in _SYSTEM_JOBS}
-    tails = {key: _job_tail(key) for key in _JOB_COMMANDS}
-
     return templates.TemplateResponse("run.html", {
-        "request":        request,
-        "units":          units,
-        "system":         system,
-        "classes":        CLASSES,
-        "tails":          tails,
+        "request":       request,
+        **_run_state(),
+        "classes":       CLASSES,
+        "class_targets": {cls: _class_target_ids(cls) for cls in CLASSES},
+        "run_types":     {cls: _JOB_COMMANDS[f"runner-{cls}"][1] for cls in CLASSES},
     })
 
 
 @app.get("/api/run/status", response_class=HTMLResponse)
 async def api_run_status(request: Request):
     """Return live status badges + output tails for all run-page jobs (HTMX polling target)."""
-    units = {}
-    for cls in CLASSES:
-        units[cls] = {
-            "runner": _job_status(f"runner-{cls}"),
-            "doctor": _job_status(f"doctor-{cls}"),
-        }
-    system = {key: _job_status(key) for key in _SYSTEM_JOBS}
-    tails = {key: _job_tail(key) for key in _JOB_COMMANDS}
     return templates.TemplateResponse("partials/run_status.html", {
         "request": request,
-        "units":   units,
-        "system":  system,
-        "tails":   tails,
+        **_run_state(),
     })
 
 
@@ -1550,6 +1600,7 @@ async def configuration_page(request: Request, tab: str = "hosts", saved: str = 
         "host_keys":      host_keys,
         "targets":        targets,
         "target_volumes": target_volumes,
+        "run_classes":    CLASSES,
         "primary_disk":   primary_disk,
         "schedule":       schedule,
         "s3_stats":       s3_stats,
@@ -2208,6 +2259,79 @@ async def api_rename_target(
     })
 
 
+def _target_backup_state(cls: str, target: str) -> tuple[str, str]:
+    """(state, message) of a single-target backup, for its inline view on
+    Configuration → Targets. state: running | done | failed | busy | moved,
+    where moved means the class's slot now holds another target's run."""
+    job = _jobs.get(f"target-{cls}") if cls in CLASSES else None
+    if not job or job.get("target") != target:
+        return "moved", ""
+    if job["status"] == "failed" and job["rc"] == _RUNNER_BUSY_RC:
+        return "busy", f"Busy: another {cls} run is in progress. Try again later."
+    return job["status"], ""
+
+
+@app.post("/api/run/target", response_class=HTMLResponse)
+async def api_run_target(
+    request: Request,
+    cls:    str = Form(default=""),
+    target: str = Form(default=""),
+    view:   str = Form(default=""),   # "inline": Configuration → Targets row
+):
+    """Back up one target: fs-runner.sh <class's type> --class <cls> --target <id>
+    (#139). One single-target slot per class (job key target-<cls>), so it
+    doesn't replace the class runner's status and tail. The runner's per-class
+    lock refuses it (exit 75) while a timer or CLI run of the class is active."""
+    key = f"target-{cls}"
+    result_ok  = False
+    result_msg = ""
+
+    if cls not in CLASSES:
+        result_msg = "Unknown class"
+    elif not _valid_target_id(target) or target not in _class_target_ids(cls):
+        result_msg = f"{target or 'No target'} is not a target of {cls} in targets.yml"
+    elif _job_running(key):
+        result_msg = f"A single-target backup of {cls} ({_jobs[key].get('target', '')}) is already running"
+    elif _job_running(f"runner-{cls}"):
+        result_msg = f"The {cls} runner is running; try again when it has finished"
+    else:
+        cmd = _JOB_COMMANDS[f"runner-{cls}"][:2] + ["--class", cls, "--target", target]
+        try:
+            _start_job(key, cmd, target=target)
+            result_ok  = True
+            result_msg = f"Started {target}"
+        except Exception as e:
+            result_msg = str(e)
+
+    if view == "inline":
+        return templates.TemplateResponse("partials/target_backup.html", {
+            "request": request,
+            "cls":     cls,
+            "target":  target,
+            "state":   "running" if result_ok else "error",
+            "message": result_msg,
+        })
+    return templates.TemplateResponse("partials/run_result.html", {
+        "request":    request,
+        "result_ok":  result_ok,
+        "result_msg": result_msg,
+        "unit":       key,
+    })
+
+
+@app.get("/api/run/target/status", response_class=HTMLResponse)
+async def api_run_target_status(request: Request, cls: str = "", target: str = ""):
+    """Inline state of a single-target backup (polled by its Targets row)."""
+    state, message = _target_backup_state(cls, target)
+    return templates.TemplateResponse("partials/target_backup.html", {
+        "request": request,
+        "cls":     cls,
+        "target":  target,
+        "state":   state,
+        "message": message,
+    })
+
+
 @app.post("/api/run/{action}", response_class=HTMLResponse)
 async def api_run(request: Request, action: str, cls: str = Form(default="")):
     """
@@ -2223,26 +2347,11 @@ async def api_run(request: Request, action: str, cls: str = Form(default="")):
 
     if not cmd:
         result_msg = f"Unknown job: {key}"
-    elif _jobs.get(key, {}).get("status") == "running":
+    elif _job_running(key):
         result_msg = f"{key} is already running"
     else:
         try:
-            proc = subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                bufsize=1,
-            )
-            with _jobs_lock:
-                _jobs[key] = {
-                    "status":     "running",
-                    "rc":         None,
-                    "started_at": datetime.now(),
-                    "ended_at":   None,
-                    "lines":      deque(maxlen=_JOB_TAIL_LINES_FOR.get(key, _JOB_TAIL_LINES)),
-                }
-            threading.Thread(target=_stream_job, args=(key, proc), daemon=True).start()
+            _start_job(key, cmd)
             result_ok  = True
             result_msg = f"Started {key}"
         except Exception as e:

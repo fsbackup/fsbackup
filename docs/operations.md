@@ -144,6 +144,30 @@ carried forward from the previous run, so the dashboard, the web UI and alerts s
 and `fsbackup_runner_run_scope{class}` is set to 0 to mark the partial run. The class result
 changes only on the next full run of the class.
 
+In the web UI, use **Back up now** on the target's row in Configuration > Targets, or
+**One target** in the class's card on the Run page. Both run the command above with the
+class's usual snapshot type (`daily`; `monthly` for class3); the Run page shows the output,
+and the Targets row shows the result.
+
+If that period's snapshot already exists (a second daily run on the same day, say), the run
+refreshes the live copy only and logs `ZFS snapshot @… already exists … no new snapshot`.
+The target still counts as OK, and the existing snapshot stays the restore point.
+
+### One run per class at a time
+
+`fs-runner.sh` holds a per-class lock (`/var/lib/fsbackup/runner-<class>.lock`) for the
+whole run, so the timers, the web UI and the command line never back up the same class at
+once:
+
+- A full run (a timer, Run > Start, or the command without `--target`) waits for the run in
+  progress and logs `waiting for the <class> run in progress to finish`. A scheduled run is
+  never skipped, only delayed; its snapshot is named for the time it starts after the wait.
+- A `--target` run gives up at once: it logs `another <class> run is in progress; try again
+  when it has finished` and exits 75. In the web UI the target shows as busy.
+- `--dry-run` doesn't take the lock.
+- If the lock can't be opened, the run logs an error and goes ahead without it. Run as root
+  (rather than `sudo -u fsbackup`), it doesn't take the lock, and says so.
+
 ### Run retention manually
 
 ```bash
