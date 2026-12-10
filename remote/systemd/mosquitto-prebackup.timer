@@ -1,0 +1,11 @@
+# Install on the Mosquitto host: /etc/systemd/system/mosquitto-prebackup.timer
+# Must fire before the fsbackup runner that pulls the export (class1 daily, ~01:45).
+[Unit]
+Description=Timer for Mosquitto pre-backup copy
+
+[Timer]
+OnCalendar=*-*-* 01:31:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

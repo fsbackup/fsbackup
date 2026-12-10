@@ -1,0 +1,10 @@
+# Install on the Mosquitto host: /etc/systemd/system/mosquitto-prebackup.service
+# Runs as root. Override settings with a drop-in (systemctl edit mosquitto-prebackup),
+# e.g. Environment=DB_FILE=/var/lib/mosquitto/mosquitto.db or Environment=EXPORT_DIR=/srv/exports/mosquitto
+# — see the header of fs-mosquitto-prebackup.sh.
+[Unit]
+Description=Copy the Mosquitto persistence file before backup
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fs-mosquitto-prebackup.sh

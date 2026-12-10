@@ -1,0 +1,11 @@
+# Install on the Headscale host: /etc/systemd/system/headscale-prebackup.service
+# Runs as root; needs the sqlite3 CLI (apt install sqlite3). Override settings
+# with a drop-in (systemctl edit headscale-prebackup), e.g.
+# Environment=DB_FILE=/var/lib/headscale/db.sqlite or Environment=EXPORT_DIR=/srv/exports/headscale
+# — see the header of fs-headscale-prebackup.sh.
+[Unit]
+Description=Copy the Headscale database before backup
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fs-headscale-prebackup.sh

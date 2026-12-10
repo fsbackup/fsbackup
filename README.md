@@ -209,6 +209,8 @@ Repository path: **remote/**
 | `fsbackup_remote_init.sh` | Set up source host | Creates the `backup` user, configures SSH authorized keys, and sets read-only ACLs on paths to be backed up. Run once per new source host. | `--pubkey-file <file>` or `--pubkey <key>`, `--backup-user <user>`, `--allow-path <path>` (repeatable) |
 | `fs-prometheus-prebackup.sh` | Prometheus pre-backup snapshot | Snapshots the TSDB through the admin API, points `snapshots/current_snapshot` at it, keeps the newest `KEEP_SNAPSHOTS` (default 3) and deletes the rest. Writes `prometheus_snapshot_*` metrics. | none (settings via environment, see script header) |
 | `fs-victoriametrics-prebackup.sh` | VictoriaMetrics pre-backup snapshot | Same for VictoriaMetrics: `/snapshot/create`, `current_snapshot` link, prune through `/snapshot/delete`. Writes `victoriametrics_snapshot_*` metrics. | none (settings via environment, see script header) |
+| `fs-headscale-prebackup.sh` | Headscale pre-backup database copy | Copies the live SQLite database with `sqlite3 .backup`, checks it (`integrity_check`, `nodes` table) and puts it at `/exports/headscale/db.sqlite`. Needs the `sqlite3` CLI. Writes `headscale_prebackup_*` metrics. | none (settings via environment, see script header) |
+| `fs-mosquitto-prebackup.sh` | Mosquitto pre-backup copy | Copies `mosquitto.db`, which Mosquitto rewrites with mode 0600 on every autosave, to `/exports/mosquitto/mosquitto.db` (0640, group `backup`) after checking its header. Writes `mosquitto_prebackup_*` metrics. | none (settings via environment, see script header) |
 
 ### Pre-backup snapshot hooks (Prometheus / VictoriaMetrics)
 
@@ -220,12 +222,34 @@ Install on the source host (as root), from a checkout of this repo:
 
 ```bash
 install -m 0755 remote/fs-prometheus-prebackup.sh remote/fs-victoriametrics-prebackup.sh /usr/local/sbin/
-install -m 0644 remote/systemd/*-prebackup.{service,timer} /etc/systemd/system/
+install -m 0644 remote/systemd/{prometheus,victoriametrics}-prebackup.{service,timer} /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now prometheus-prebackup.timer victoriametrics-prebackup.timer
 ```
 
 Defaults are at the top of each script: API on `localhost` (`:9090` Prometheus, `:8428` VictoriaMetrics), snapshot dir, `KEEP_SNAPSHOTS=3`, textfile dir `/var/lib/prometheus/node-exporter`. Override any of them with a drop-in (`systemctl edit prometheus-prebackup`). You need one when the API is behind a proxy or Prometheus uses a route prefix, e.g. `Environment=API_URL=https://prometheus.example.com/prometheus/api/v1/admin/tsdb/snapshot`. If you run a script by hand, export the same variables first. To preview a prune, run the script once with `PRUNE_DRY_RUN=1`: it still takes a snapshot, but only lists the deletions. The timers fire at 00:55/00:56, before the class1 daily run.
+
+### Pre-backup copy hooks (Headscale / Mosquitto)
+
+Some files can't be backed up straight from the volume:
+
+- **Headscale** keeps its state in SQLite in WAL mode. A file-by-file copy of `db.sqlite` and `db.sqlite-wal` can catch them at different moments. `fs-headscale-prebackup.sh` makes one consistent, self-contained copy with SQLite's online backup API (the live database is opened read-only) and verifies it before replacing the previous copy.
+- **Mosquitto** writes its persistence file to a temp file and renames it into place, with mode 0600, on every autosave. A chmod or ACL on it is gone by the next save, so the backup user can't read it. Mosquitto has no export command; the file is the backup. `fs-mosquitto-prebackup.sh` copies it as root and checks its header.
+
+Both write the copy to an export dir (`root:backup`, 0750; file 0640) that is the target's `source`, e.g. `/exports/headscale` (`type: dir`). On failure the previous copy stays in place, so alert on `headscale_prebackup_last_success` / `mosquitto_prebackup_last_success` being 0. Keep backing up the rest of each volume as usual (Headscale's `noise_private.key` and config are not in the database), excluding what the copies replace, e.g. `rsync_opts: "--exclude=/db/db.sqlite*"` for a Headscale volume with the database in `db/`, `"--exclude=/data/"` for a Mosquitto volume.
+
+Install on the source host (as root), from a checkout of this repo:
+
+```bash
+apt install sqlite3        # Headscale hook only
+install -m 0755 remote/fs-headscale-prebackup.sh remote/fs-mosquitto-prebackup.sh /usr/local/sbin/
+install -m 0644 remote/systemd/{headscale,mosquitto}-prebackup.{service,timer} /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now headscale-prebackup.timer mosquitto-prebackup.timer
+systemctl start headscale-prebackup.service mosquitto-prebackup.service   # first copy now
+```
+
+Defaults are at the top of each script: database `/docker/volumes/headscale/db/db.sqlite` and `/docker/volumes/mosquitto/data/mosquitto.db`, export dirs `/exports/headscale` and `/exports/mosquitto`, group `backup`, textfile dir `/var/lib/prometheus/node-exporter`. Override any of them with a drop-in (`systemctl edit headscale-prebackup`), e.g. `Environment=DB_FILE=/var/lib/headscale/db.sqlite`. The timers fire at 01:30/01:31, before the class1 daily run. Restore steps are in each script's header.
 
 ---
 
