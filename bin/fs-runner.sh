@@ -146,7 +146,7 @@ if [[ "$PROVISION_NEEDED" -eq 1 ]]; then
 fi
 
 # -----------------------------------------------------------------------------
-# Load the previous run's per-target metrics (#121)
+# Load the previous run's metrics (#121)
 # -----------------------------------------------------------------------------
 # The prom file sits in the node_exporter textfile dir, which fsbackup and the
 # nodeexp_txt group (patchcheck, node_exporter) can write, with no sticky bit,
@@ -156,6 +156,7 @@ fi
 # regular, non-symlink file is read (size- and time-limited), and only lines of
 # the exact form
 #   <known per-target metric>{class="<CLASS>",target="<id of this class>"} <number>
+#   <class result metric>{class="<CLASS>"} <integer>
 # are kept, re-rendered from the parsed parts. Everything else is dropped.
 
 # Every target id of the class, not just --target: a partial run carries the
@@ -168,13 +169,25 @@ done < <(yq eval ".${CLASS}[].id" "$CONFIG_FILE" 2>/dev/null)
 
 PER_TARGET_METRICS=" fsbackup_snapshot_last_success fsbackup_snapshot_last_failure fsbackup_snapshot_bytes fsbackup_snapshot_files_total fsbackup_snapshot_files_created fsbackup_snapshot_files_deleted fsbackup_snapshot_transferred_bytes fsbackup_runner_target_last_seen fsbackup_runner_target_last_exit_code fsbackup_runner_target_failures_total "
 
+# The class result, written only by a full run of the class (#142).
+CLASS_RESULT_METRICS=(fsbackup_runner_success fsbackup_runner_failed fsbackup_runner_last_exit_code)
+
 declare -A FAILURE_COUNTERS     # target -> non-negative integer
 declare -A PREV_LAST_SUCCESS    # target -> unix timestamp
+declare -A PREV_CLASS_RESULT    # class result metric -> non-negative integer
 PREV_LINES=()                   # validated per-target lines, re-rendered
 
 if [[ -f "$PROM_FILE" && ! -L "$PROM_FILE" ]]; then
   prom_re='^(fsbackup_[a-z_]+)\{class="([A-Za-z0-9._-]+)",target="([A-Za-z0-9._-]+)"\} ([0-9]+(\.[0-9]+)?)$'
+  class_re='^(fsbackup_[a-z_]+)\{class="([A-Za-z0-9._-]+)"\} ([0-9]+)$'
   while IFS= read -r line; do
+    if [[ "$line" =~ $class_re ]]; then
+      metric="${BASH_REMATCH[1]}"
+      if [[ "${BASH_REMATCH[2]}" == "$CLASS" && " ${CLASS_RESULT_METRICS[*]} " == *" ${metric} "* ]]; then
+        PREV_CLASS_RESULT["$metric"]="${BASH_REMATCH[3]}"
+      fi
+      continue
+    fi
     [[ "$line" =~ $prom_re ]] || continue
     metric="${BASH_REMATCH[1]}"; pcls="${BASH_REMATCH[2]}"
     target="${BASH_REMATCH[3]}"; value="${BASH_REMATCH[4]}"
@@ -203,8 +216,8 @@ PROM_TMP="$(mktemp)"
 
 # For partial runs, carry forward existing per-target metrics for targets not
 # being re-run so they are not wiped from the prom file.
-# Uses the validated PREV_LINES only (class-level metrics were never carried);
-# failure counters are re-emitted from FAILURE_COUNTERS below.
+# Uses the validated PREV_LINES only; failure counters are re-emitted from
+# FAILURE_COUNTERS and the class result from PREV_CLASS_RESULT below.
 if [[ "$RUN_SCOPE_FULL" -eq 0 ]]; then
   for line in "${PREV_LINES[@]}"; do
     [[ "$line" == fsbackup_runner_target_failures_total\{* ]] && continue
@@ -353,6 +366,14 @@ fsbackup_runner_success{class="${CLASS}"} ${SUCCEEDED}
 fsbackup_runner_failed{class="${CLASS}"} ${FAILED}
 fsbackup_runner_last_exit_code{class="${CLASS}"} $([[ "$FAILED" -gt 0 ]] && echo 1 || echo 0)
 EOF
+else
+  # A --target run doesn't decide the class result: keep the last full run's,
+  # or the class status (dashboard, web UI, alerts) vanishes until the next one.
+  for metric in "${CLASS_RESULT_METRICS[@]}"; do
+    if [[ -n "${PREV_CLASS_RESULT[$metric]:-}" ]]; then
+      echo "${metric}{class=\"${CLASS}\"} ${PREV_CLASS_RESULT[$metric]}" >>"$PROM_TMP"
+    fi
+  done
 fi
 
 echo "fsbackup_runner_run_scope{class=\"${CLASS}\"} ${RUN_SCOPE_FULL}" >>"$PROM_TMP"

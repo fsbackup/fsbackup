@@ -137,7 +137,7 @@ picked up on the next scrape.
 | `fsbackup_runner_target_failures_total{class,target}` | Cumulative failure count |
 | `fsbackup_runner_success{class}` | Targets that succeeded in the last full class run |
 | `fsbackup_runner_failed{class}` | Targets that failed in the last full class run |
-| `fsbackup_runner_last_exit_code{class}` | 0 if all targets succeeded, 1 if any failed |
+| `fsbackup_runner_last_exit_code{class}` | 0 if all targets succeeded in the last full class run, 1 if any failed |
 | `fsbackup_runner_run_scope{class}` | 1 = full class run, 0 = single-target run |
 
 **Doctor metrics** (`fsbackup_doctor_<class>.prom`, one per class, plus the shared `fsbackup_orphans.prom`):

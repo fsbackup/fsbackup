@@ -138,9 +138,11 @@ snapshot-name prefix.
 sudo -u fsbackup /opt/fsbackup/bin/fs-runner.sh daily --class class1 --target mosquitto.data
 ```
 
-With `--target`, the Prometheus metrics for other targets are carried forward from the
-previous run so the dashboard stays intact, and `fsbackup_runner_run_scope{class}` is set
-to 0 to mark the partial run.
+With `--target`, the other targets' metrics and the class result of the last full run
+(`fsbackup_runner_success`, `fsbackup_runner_failed`, `fsbackup_runner_last_exit_code`) are
+carried forward from the previous run, so the dashboard, the web UI and alerts stay intact,
+and `fsbackup_runner_run_scope{class}` is set to 0 to mark the partial run. The class result
+changes only on the next full run of the class.
 
 ### Run retention manually
 
