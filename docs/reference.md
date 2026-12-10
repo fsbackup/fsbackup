@@ -190,7 +190,7 @@ Summary of the most useful series:
 |---|---|
 | `fsbackup_snapshot_last_success{class,target}` | Timestamp of last successful snapshot |
 | `fsbackup_snapshot_bytes{class,target}` | Dataset size in bytes |
-| `fsbackup_runner_target_last_exit_code{class,target}` | rsync exit code (0 ok, 255 SSH failure) |
+| `fsbackup_runner_target_last_exit_code{class,target}` | rsync exit code (0 ok, 255 SSH failure); 1000 = `zfs snapshot` failed |
 | `fsbackup_runner_target_failures_total{class,target}` | Cumulative failure count |
 | `fsbackup_runner_success{class}` / `fsbackup_runner_failed{class}` | Targets ok / failed in last run |
 | `fsbackup_orphan_snapshots_total` | Orphan datasets detected (no label; alert if > 0) |

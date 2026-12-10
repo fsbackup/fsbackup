@@ -133,7 +133,7 @@ picked up on the next scrape.
 | `fsbackup_snapshot_files_deleted{class,target}` | Files removed vs. previous snapshot |
 | `fsbackup_snapshot_transferred_bytes{class,target}` | Bytes actually transferred (delta) |
 | `fsbackup_runner_target_last_seen{class,target}` | Timestamp of last run attempt |
-| `fsbackup_runner_target_last_exit_code{class,target}` | rsync exit code (0 = ok, 255 = SSH failure) |
+| `fsbackup_runner_target_last_exit_code{class,target}` | rsync exit code (0 = ok, 255 = SSH failure); 1000 = rsync ok but `zfs snapshot` failed |
 | `fsbackup_runner_target_failures_total{class,target}` | Cumulative failure count |
 | `fsbackup_runner_success{class}` | Targets that succeeded in the last full class run |
 | `fsbackup_runner_failed{class}` | Targets that failed in the last full class run |

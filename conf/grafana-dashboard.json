@@ -513,7 +513,7 @@
       "id": 7,
       "type": "table",
       "title": "Targets needing attention",
-      "description": "Targets whose last run failed. Last success is how long the target has gone without a new snapshot; “never” means it has not succeeded since its metrics began. rsync 24 often means a file changed during the copy (exclude it); 23 is usually a permission problem on the source; 255 is SSH (host down, key or known_hosts).",
+      "description": "Targets whose last run failed. Last success is how long the target has gone without a new snapshot; “never” means it has not succeeded since its metrics began. rsync 24 often means a file changed during the copy (exclude it); 23 is usually a permission problem on the source; 255 is SSH (host down, key or known_hosts); 1000 means the copy worked but the ZFS snapshot failed (pool full or a ZFS error, see the runner log).",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -634,35 +634,40 @@
                         "color": "red",
                         "index": 3
                       },
+                      "1000": {
+                        "text": "✖ Snapshot failed (1000)",
+                        "color": "red",
+                        "index": 4
+                      },
                       "5": {
                         "text": "✖ Startup error (5)",
                         "color": "red",
-                        "index": 4
+                        "index": 5
                       },
                       "10": {
                         "text": "✖ Socket I/O (10)",
                         "color": "red",
-                        "index": 5
+                        "index": 6
                       },
                       "11": {
                         "text": "✖ File I/O (11)",
                         "color": "red",
-                        "index": 6
+                        "index": 7
                       },
                       "12": {
                         "text": "✖ Protocol error (12)",
                         "color": "red",
-                        "index": 7
+                        "index": 8
                       },
                       "30": {
                         "text": "✖ Timeout (30)",
                         "color": "red",
-                        "index": 8
+                        "index": 9
                       },
                       "35": {
                         "text": "✖ Timeout (35)",
                         "color": "red",
-                        "index": 9
+                        "index": 10
                       }
                     }
                   },
@@ -1177,35 +1182,40 @@
                         "color": "red",
                         "index": 3
                       },
+                      "1000": {
+                        "text": "✖ Snapshot failed (1000)",
+                        "color": "red",
+                        "index": 4
+                      },
                       "5": {
                         "text": "✖ Startup error (5)",
                         "color": "red",
-                        "index": 4
+                        "index": 5
                       },
                       "10": {
                         "text": "✖ Socket I/O (10)",
                         "color": "red",
-                        "index": 5
+                        "index": 6
                       },
                       "11": {
                         "text": "✖ File I/O (11)",
                         "color": "red",
-                        "index": 6
+                        "index": 7
                       },
                       "12": {
                         "text": "✖ Protocol error (12)",
                         "color": "red",
-                        "index": 7
+                        "index": 8
                       },
                       "30": {
                         "text": "✖ Timeout (30)",
                         "color": "red",
-                        "index": 8
+                        "index": 9
                       },
                       "35": {
                         "text": "✖ Timeout (35)",
                         "color": "red",
-                        "index": 9
+                        "index": 10
                       }
                     }
                   },

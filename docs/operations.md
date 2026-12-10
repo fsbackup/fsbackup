@@ -351,6 +351,29 @@ sudo -u fsbackup ssh backup@<hostname> echo ok
 
 ---
 
+### Exit code 1000 in Prometheus metrics
+
+`fsbackup_runner_target_last_exit_code{target="..."} 1000` means rsync finished but
+`zfs snapshot` failed, so the run made no restore point: the new data is only in the live
+dataset, which the next run overwrites. The target counts as failed and
+`fsbackup_snapshot_last_success` keeps its previous value. The ZFS error is on the
+`ERROR ZFS snapshot @… failed:` line in the journal and in `backup-<class>.log`.
+
+Common causes:
+
+- **Pool or dataset full**: check `zpool list` and `zfs list -o space` on the snapshot root.
+- **Missing ZFS delegation**: the `fsbackup` user needs
+  `zfs allow fsbackup create,snapshot,mount,destroy <snapshot root dataset>` (see
+  [installation](installation.md)).
+- **Pool problems**: `zpool status`.
+
+A second run of the same type in the same period (for example a manual daily run after the
+scheduled one) is not an error. The snapshot already exists, so the run refreshes the live
+copy, logs `ZFS snapshot @… already exists`, and the target stays successful, with
+`fsbackup_snapshot_last_success` set to when that snapshot was taken.
+
+---
+
 ### Network unreachable (Linux FIB routing bug)
 
 On some Linux 6.8 kernels, route lookups for destinations in other subnets (VLANs) that

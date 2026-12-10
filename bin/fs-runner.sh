@@ -70,6 +70,10 @@ RUN_SCOPE_FULL=1
 # Max rsync stderr lines per target sent to journald; the rest go to the file.
 RSYNC_ERR_JOURNAL_MAX=10
 
+# Recorded as a target's exit code when rsync succeeded but `zfs snapshot`
+# failed. Outside 0-255, so it can't be mistaken for an rsync exit code.
+RC_ZFS_SNAPSHOT_FAILED=1000
+
 is_local_host() {
   local h="$1"
   [[ "$h" == "localhost" ]] && return 0
@@ -263,6 +267,28 @@ for t in "${TARGETS[@]}"; do
   fi
   rm -f "$RSYNC_ERR_TMP"
 
+  # Take the ZFS snapshot after a successful rsync. The rsync alone only updates
+  # the live dataset, which the next run overwrites, so the target succeeds only
+  # if the snapshot exists afterwards.
+  LAST_SUCCESS="$NOW_EPOCH"
+  if [[ $rc -eq 0 ]]; then
+    SNAP_NAME="${ZFS_DATASET}/${CLASS}/${id}@${SNAP_SUFFIX}"
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+      log "$id" "dry-run: would create ZFS snapshot @${SNAP_SUFFIX}"
+    elif zfs_err="$(zfs snapshot "$SNAP_NAME" 2>&1)"; then
+      log "$id" "ZFS snapshot: @${SNAP_SUFFIX}"
+    elif snap_created="$(zfs get -Hp -o value creation "$SNAP_NAME" 2>/dev/null)" \
+         && [[ "$snap_created" =~ ^[0-9]+$ ]]; then
+      # An earlier run of this type already took it (e.g. a second daily run
+      # today). That snapshot is the restore point; last_success is its time.
+      LAST_SUCCESS="$snap_created"
+      event "$id" "ZFS snapshot @${SNAP_SUFFIX} already exists (taken $(date -d "@${snap_created}" '+%F %T')): live copy refreshed, no new snapshot"
+    else
+      error "$id" "ZFS snapshot @${SNAP_SUFFIX} failed${zfs_err:+: ${zfs_err//$'\n'/ }}"
+      rc=$RC_ZFS_SNAPSHOT_FAILED
+    fi
+  fi
+
   if [[ $rc -eq 0 ]]; then
     ((SUCCEEDED++))
     SNAP_BYTES="$(du -sb "$DEST" 2>/dev/null | awk '{print $1}' || echo 0)"
@@ -272,20 +298,8 @@ for t in "${TARGETS[@]}"; do
     STAT_FILES_DELETED="$(_rsync_stat "Number of deleted files:" "$RSYNC_STATS_TMP")"
     STAT_TRANSFERRED="$(_rsync_stat "Total transferred file size:" "$RSYNC_STATS_TMP")"
 
-    # Take ZFS snapshot after successful rsync
-    SNAP_NAME="${ZFS_DATASET}/${CLASS}/${id}@${SNAP_SUFFIX}"
-    if [[ "$DRY_RUN" -eq 0 ]]; then
-      if zfs_err="$(zfs snapshot "$SNAP_NAME" 2>&1)"; then
-        log "$id" "ZFS snapshot: @${SNAP_SUFFIX}"
-      else
-        error "$id" "ZFS snapshot failed or already exists: @${SNAP_SUFFIX}${zfs_err:+ (${zfs_err//$'\n'/ })}"
-      fi
-    else
-      log "$id" "dry-run: would create ZFS snapshot @${SNAP_SUFFIX}"
-    fi
-
     cat >>"$PROM_TMP" <<EOF
-fsbackup_snapshot_last_success{class="${CLASS}",target="${id}"} ${NOW_EPOCH}
+fsbackup_snapshot_last_success{class="${CLASS}",target="${id}"} ${LAST_SUCCESS}
 fsbackup_snapshot_bytes{class="${CLASS}",target="${id}"} ${SNAP_BYTES}
 fsbackup_snapshot_files_total{class="${CLASS}",target="${id}"} ${STAT_FILES_TOTAL}
 fsbackup_snapshot_files_created{class="${CLASS}",target="${id}"} ${STAT_FILES_CREATED}
@@ -310,7 +324,11 @@ EOF
     if [[ -n "${PREV_LAST_SUCCESS[$id]:-}" ]]; then
       echo "fsbackup_snapshot_last_success{class=\"${CLASS}\",target=\"${id}\"} ${PREV_LAST_SUCCESS[$id]}" >>"$PROM_TMP"
     fi
-    error "$id" "Snapshot FAILED (exit ${rc}) duration=${T_DUR}s${DRY_TAG}"
+    if [[ $rc -eq $RC_ZFS_SNAPSHOT_FAILED ]]; then
+      error "$id" "Snapshot FAILED (rsync ok, zfs snapshot failed: code ${rc}) duration=${T_DUR}s"
+    else
+      error "$id" "Snapshot FAILED (exit ${rc}) duration=${T_DUR}s${DRY_TAG}"
+    fi
   fi
 
   rm -f "$RSYNC_STATS_TMP"
