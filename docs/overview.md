@@ -221,5 +221,22 @@ rather than written as 0.
 | `fsbackup_snapshot_root_available_bytes{dataset}` | Space still available there (`zfs list` AVAIL) |
 | `fsbackup_zpool_checked_seconds{pool}` | When the check last ran |
 
-A Grafana dashboard is included at `conf/grafana-dashboard.json`. The datasource UID in
-that file is instance-specific and must be remapped on import.
+### Grafana dashboard
+
+`conf/grafana-dashboard.json` is a ready-made dashboard for these metrics, written for
+Grafana 12. Import it under **Dashboards → New → Import**. It names no data source: choose
+your Prometheus in the **Data source** selector at the top. **Backup server** picks the
+node_exporter instance that serves the fsbackup metrics, and **Class** filters the
+target-level panels.
+
+| Section | What it shows |
+|---------|---------------|
+| Top | Tiles for failed targets, orphan snapshots, missing datasets, pool used, time to full and data protected; the targets whose last run failed, with their rsync result and last success; the last result of every scheduled job |
+| Targets | Every target: last result, last success and run, size, and what the last run transferred, created and deleted |
+| Capacity & growth | Pool size, allocation and free space, usage over time, protected data per class, largest and most-changed targets |
+| Retention & offsite | Last retention run (snapshots on disk, destroyed, failed) and last S3 export run; each target's latest weekly and monthly upload |
+| Database exports & pre-backup hooks | `fs-db-export.sh` results, and the pre-backup hooks from `remote/` where installed: Prometheus/VictoriaMetrics snapshots (retained, pruned) and Headscale/Mosquitto database copies (size, when Mosquitto last saved) |
+| Pool health & maintenance | Last scrub and its errors, log rotation, doctor run time |
+
+The pool panels (Pool used, Time to full, Pool space, Pool usage) need
+`fs-zpool-metric.sh`; they show no data until its timer has run.

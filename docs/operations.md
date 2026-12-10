@@ -95,7 +95,7 @@ sudo logrotate -d /etc/logrotate.d/fsbackup   # check the rotation config
 ```
 
 `fsbackup-logrotate-metric.timer` checks every hour that rotation is working and feeds the
-dashboard's **Log Rotation** panel (`fsbackup_logrotate_ok`). It flags a log whose first
+Grafana dashboard's **Jobs** table and **Logs & doctor** panel (`fsbackup_logrotate_ok`). It flags a log whose first
 line is more than two days old, which means logrotate has stopped rotating it. To run the
 check by hand: `sudo systemctl start fsbackup-logrotate-metric` and
 `journalctl -t fsbackup-logrotate-metric -n 3`.
