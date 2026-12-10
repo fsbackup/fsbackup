@@ -816,7 +816,7 @@
       "id": 8,
       "type": "table",
       "title": "Jobs",
-      "description": "Result of each scheduled job’s last run. Backup rows are the last full run of each class (a single-target run from the web UI does not change them). Snapshot and copy rows come from the pre-backup hooks in remote/ and appear only where they are installed; ⚠ means a snapshot was taken but pruning failed.",
+      "description": "Result of each scheduled job’s last run. A backup row’s status is the class’s last full run: a single-target run (fs-runner.sh --target) keeps it, but does move Last run. Snapshot and copy rows come from the pre-backup hooks in remote/ and appear only where they are installed; ⚠ means a snapshot was taken but pruning failed.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"

@@ -419,7 +419,7 @@ All metrics are written as textfile collector `.prom` files to `NODEEXP_DIR` (se
 | `fsbackup_runner_target_failures_total` | `class`, `target` | Monotonically increasing failure count per target (counter) |
 | `fsbackup_runner_success` | `class` | Number of targets that succeeded in the last full class run |
 | `fsbackup_runner_failed` | `class` | Number of targets that failed in the last full class run |
-| `fsbackup_runner_last_exit_code` | `class` | Overall exit code for the class run (0 = all succeeded, 1 = any failed) |
+| `fsbackup_runner_last_exit_code` | `class` | Overall exit code for the last full class run (0 = all succeeded, 1 = any failed); a `--target` run keeps it |
 | `fsbackup_runner_run_scope` | `class` | 1 = full class run, 0 = single-target run |
 
 ### Doctor metrics (`fs-doctor.sh`)
