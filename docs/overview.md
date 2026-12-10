@@ -236,7 +236,7 @@ target-level panels.
 | Targets | Every target: last result, last success and run, size, and what the last run transferred, created and deleted |
 | Capacity & growth | Pool size, allocation and free space, usage over time, protected data per class, largest and most-changed targets |
 | Retention & offsite | Last retention run (snapshots on disk, destroyed, failed) and last S3 export run; each target's latest weekly and monthly upload |
-| Database exports & monitoring snapshots | `fs-db-export.sh` results, and the Prometheus/VictoriaMetrics pre-backup hooks from `remote/` where installed |
+| Database exports & pre-backup hooks | `fs-db-export.sh` results, and the pre-backup hooks from `remote/` where installed: Prometheus/VictoriaMetrics snapshots (retained, pruned) and Headscale/Mosquitto database copies (size, when Mosquitto last saved) |
 | Pool health & maintenance | Last scrub and its errors, log rotation, doctor run time |
 
 The pool panels (Pool used, Time to full, Pool space, Pool usage) need
