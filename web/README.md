@@ -278,7 +278,9 @@ The script will:
 3. Apply ACLs for paths not covered by the group (Prometheus textfile dir, AWS credentials)
 4. Add that user to the `systemd-journal` group (needed for the log viewer on the Run page)
 5. Generate a `web/.env` with a random `SECRET_KEY`, prompting for host/port and auth settings
-6. Create the Python venv and install dependencies
+6. Create the Python venv and install dependencies. An existing venv is reused unless it
+   was built for a different Python version (e.g. before an OS upgrade); then it is
+   rebuilt. See [Troubleshooting](../docs/operations.md#web-ui-wont-start-after-an-os-upgrade-modulenotfounderror).
 7. Optionally write and enable a systemd unit
 
 ## Permissions

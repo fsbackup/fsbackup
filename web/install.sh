@@ -72,15 +72,48 @@ echo
 # ---------------------------------------------------------------------------
 # 3. Python venv
 # ---------------------------------------------------------------------------
-if [[ -d "$VENV" ]]; then
-    ok "venv already exists"
-else
+# A venv only works with the Python minor version it was built for: its
+# python3 is a symlink to the system interpreter, but its packages live under
+# lib/pythonX.Y/. After an OS upgrade moves python3 to a new minor version
+# (e.g. 3.12 -> 3.14), the venv's python3 starts the new interpreter, which
+# never looks in the old lib/python3.12/, so every import fails. Such a venv
+# has to be rebuilt, not reused.
+#
+# venv_stale: prints why the venv at $VENV can't be reused and returns 0, or
+# returns 1 (printing nothing) when it is fine.
+venv_stale() {
+    local built run
+    if [[ ! -f "$VENV/pyvenv.cfg" ]]; then
+        echo "no pyvenv.cfg"
+        return 0
+    fi
+    if ! run=$("$VENV/bin/python3" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null); then
+        echo "its python3 does not run"
+        return 0
+    fi
+    # venv writes "version = 3.12.3"; virtualenv writes "version_info = 3.12.3.final.0"
+    built=$(sed -nE 's/^version(_info)?[[:space:]]*=[[:space:]]*([0-9]+\.[0-9]+).*/\2/p' \
+            "$VENV/pyvenv.cfg" | head -1)
+    if [[ "$built" != "$run" ]]; then
+        echo "built for Python ${built:-unknown}, its python3 is now Python ${run}"
+        return 0
+    fi
+    return 1
+}
+
+if [[ ! -d "$VENV" ]]; then
     info "Creating Python venv..."
     python3 -m venv "$VENV" || die "python3-venv not available — apt install python3-venv"
+elif reason=$(venv_stale); then
+    warn "Rebuilding venv: ${reason}"
+    python3 -m venv --clear "$VENV" || die "python3-venv not available — apt install python3-venv"
+else
+    ok "venv already exists"
 fi
 info "Installing Python dependencies..."
-"$VENV/bin/pip" install -q --upgrade pip
-"$VENV/bin/pip" install -q -r "$SCRIPT_DIR/requirements.txt"
+"$VENV/bin/pip" install -q --upgrade pip || warn "pip self-upgrade failed — continuing with the venv's pip"
+"$VENV/bin/pip" install -q -r "$SCRIPT_DIR/requirements.txt" \
+    || die "pip install -r requirements.txt failed — fix the error above and re-run"
 ok "Dependencies installed"
 echo
 

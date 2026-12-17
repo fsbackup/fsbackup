@@ -185,6 +185,12 @@ sudo rsync -a --delete --exclude='.git' --exclude='.claude' --exclude='web/.venv
   --exclude='web/.env' --exclude='conf/targets.yml' \
   /home/<user>/fsbackup/ /opt/fsbackup/
 # (.claude: Claude Code agent worktrees, never deployed)
+# If web/requirements.txt changed, update the web UI's packages first:
+sudo /opt/fsbackup/web/.venv/bin/pip install -q -r /opt/fsbackup/web/requirements.txt
 # Restart the web UI if web/ changed; reload systemd if unit files changed:
 sudo systemctl restart fsbackup-web.service
 ```
+
+After an OS upgrade that changes the Python version, the web UI's venv has to be rebuilt;
+see [Troubleshooting](operations.md#web-ui-wont-start-after-an-os-upgrade-modulenotfounderror)
+in the operations guide.
