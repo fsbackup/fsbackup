@@ -124,11 +124,15 @@ dependency. Output is streamed into an in-memory buffer and polled by the page v
 `GET /api/run/status`. Because the scripts run as the same user as the web process
 (`fsbackup`), no sudo is needed for runner/doctor.
 
-Two actions do use `sudo` via scoped drop-ins:
+Three actions do use `sudo` via scoped drop-ins:
 
-- **Orphan delete** (`POST /api/orphans/delete`) → `sudo zfs destroy -r <dataset>`
-  (`/etc/sudoers.d/fsbackup-zfs-destroy`).
-- **Rename target** (`POST /api/run/rename-target`) → `sudo fs-target-rename.sh …`.
+- **Orphan delete** (`POST /api/orphans/delete`) →
+  `sudo fs-target-rename.sh --class <class> --from <target> --delete`
+  (`/etc/sudoers.d/fsbackup-target-rename`). Refused for an id that is in `targets.yml`.
+- **Rename target** (`POST /api/run/rename-target`) → `sudo fs-target-rename.sh …`
+  (same drop-in).
+- **Schedule edits** (Configuration → Schedule) → `sudo fs-schedule-set.sh <KEY> <OnCalendar>`
+  (`/etc/sudoers.d/fsbackup-schedule`).
 
 ### S3 (S3 Offsite page)
 

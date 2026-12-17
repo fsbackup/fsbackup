@@ -35,7 +35,7 @@ echo "  1. Install required packages"
 echo "  2. Create the fsbackup system user (UID ${FSBACKUP_UID})"
 echo "  3. Install scripts to ${INSTALL_DIR}"
 echo "  4. Create config skeleton in ${CONF_DIR}, the log dir, and log rotation"
-echo "  5. Set up ZFS delegation (zfs allow) and sudoers drop-in"
+echo "  5. Set up ZFS delegation (zfs allow) and sudoers drop-ins"
 echo "  6. Install and enable systemd units"
 echo "  7. Apply schedule from fsbackup.conf"
 echo "  8. Set up the web UI"
@@ -257,18 +257,18 @@ else
     warn "  sudo chown -R ${FSBACKUP_USER}:${FSBACKUP_USER} ${SNAPSHOT_ROOT}"
 fi
 
-# sudoers drop-in: allow fsbackup to run `zfs destroy -r` on its own datasets.
-# Required by the web UI orphan-delete feature (web process runs as fsbackup,
-# not root, and zfs destroy requires elevated privileges even with zfs allow).
-SUDOERS_FILE="/etc/sudoers.d/fsbackup-zfs-destroy"
-SUDOERS_LINE="${FSBACKUP_USER} ALL=(root) NOPASSWD: /usr/sbin/zfs destroy -r ${ZFS_DATASET}/*/*"
-echo "$SUDOERS_LINE" > "$SUDOERS_FILE"
-chmod 0440 "$SUDOERS_FILE"
-if visudo -c -f "$SUDOERS_FILE" &>/dev/null; then
-    ok "sudoers drop-in written: ${SUDOERS_FILE}"
-else
-    warn "sudoers syntax check failed — removing ${SUDOERS_FILE}"
-    rm -f "$SUDOERS_FILE"
+# Earlier versions wrote /etc/sudoers.d/fsbackup-zfs-destroy for the web UI's
+# orphan delete: `zfs destroy -r <root>/*/*`. Orphan delete now goes through
+# fs-target-rename.sh --delete (drop-in below), which validates the names.
+# The old rule was broader (sudo's `*` also matches "/"), and sudo-rs, the
+# default sudo on Ubuntu 26.04, rejects wildcards in arguments: it ignores the
+# rule and prints a parse error on every sudo call. Remove it on re-runs.
+# Never use wildcards in a sudoers drop-in's arguments; scope the rule to a
+# script that validates its own arguments instead.
+OLD_SUDOERS_FILE="/etc/sudoers.d/fsbackup-zfs-destroy"
+if [[ -e "$OLD_SUDOERS_FILE" ]]; then
+    rm -f "$OLD_SUDOERS_FILE"
+    ok "obsolete sudoers drop-in removed: ${OLD_SUDOERS_FILE}"
 fi
 
 # sudoers drop-in: allow fsbackup to run fs-provision.sh as root so the runner
@@ -301,8 +301,9 @@ else
 fi
 
 # sudoers drop-in: allow fsbackup to run fs-target-rename.sh as root for the
-# web UI's Rename target action (zfs rename / destroy -r need root; the script
-# validates its own arguments and stays within SNAPSHOT_ROOT/<class>/<id>).
+# web UI's Rename target action and orphan delete (zfs rename / destroy -r need
+# root, even with zfs allow; the script validates its own arguments and stays
+# within SNAPSHOT_ROOT/<class>/<id>).
 SUDOERS_RENAME_FILE="/etc/sudoers.d/fsbackup-target-rename"
 SUDOERS_RENAME_LINE="${FSBACKUP_USER} ALL=(root) NOPASSWD: ${INSTALL_DIR}/utils/fs-target-rename.sh"
 echo "$SUDOERS_RENAME_LINE" > "$SUDOERS_RENAME_FILE"

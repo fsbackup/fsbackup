@@ -14,10 +14,11 @@ set -euo pipefail
 #     --move | --delete \
 #     [--dry-run]
 #
-# Also run by the web UI (Configuration → Targets → Rename) via a sudoers
-# drop-in scoped to this script, so it validates its own arguments: class and
-# ids must be plain dataset name components — no '/', '@', or leading '.' —
-# which keeps every rename/destroy inside SNAPSHOT_ROOT/<class>/<id>.
+# Also run by the web UI (Configuration → Targets → Rename, and --delete for
+# orphan datasets on the Snapshots page) via a sudoers drop-in scoped to this
+# script, so it validates its own arguments: class and ids must be plain
+# dataset name components — no '/', '@', or leading '.' — which keeps every
+# rename/destroy inside SNAPSHOT_ROOT/<class>/<id>.
 # =============================================================================
 
 . /etc/fsbackup/fsbackup.conf

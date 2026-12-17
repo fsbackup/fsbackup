@@ -176,8 +176,9 @@ the rest are set in the timer unit files.
 | `/etc/logrotate.d/fsbackup` | Daily rotation of `/var/log/fsbackup/*.log`, 30 kept (from `conf/logrotate.fsbackup`) |
 | `/backup/snapshots/` | ZFS snapshot root (`SNAPSHOT_ROOT`) |
 | `/var/lib/prometheus/node-exporter/` | Prometheus metrics output (`NODEEXP_DIR`; `root:nodeexp_txt` 3775) |
-| `/etc/sudoers.d/fsbackup-zfs-destroy` | NOPASSWD `zfs destroy -r <root>/*/*` (web UI orphan-delete) |
 | `/etc/sudoers.d/fsbackup-provision` | NOPASSWD `fs-provision.sh` (runner auto-provision) |
+| `/etc/sudoers.d/fsbackup-schedule` | NOPASSWD `fs-schedule-set.sh` (web UI schedule edits) |
+| `/etc/sudoers.d/fsbackup-target-rename` | NOPASSWD `fs-target-rename.sh` (web UI rename / wipe target, orphan delete) |
 
 ---
 
