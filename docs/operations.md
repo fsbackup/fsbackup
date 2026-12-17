@@ -455,3 +455,38 @@ sudo setfacl -R -m d:u:fsbackup:rX /path/to/source
 > Note: a file created mode `0600` clamps the ACL mask, which can defeat a `u:fsbackup`
 > grant on that specific file. If a particular file keeps failing, exclude it in the
 > target's `rsync_opts` or widen the mask with `setfacl -R -m mask::r-x`.
+
+---
+
+### Web UI won't start after an OS upgrade (`ModuleNotFoundError`)
+
+`fsbackup-web` restarts every few seconds, and `journalctl -u fsbackup-web` shows a
+traceback from `main.py` ending in `ModuleNotFoundError: No module named 'yaml'` (or
+another package).
+
+The OS upgrade moved `python3` to a new minor version (Ubuntu 24.04 → 26.04 takes it from
+3.12 to 3.14). The web UI's venv was built for the old one. Its `python3` is a link to the
+system interpreter, so it now starts the new Python, which never looks in the venv's
+`lib/python3.12/`, and none of the installed packages are found. Only the web UI is
+affected: the backup scripts don't use Python and keep running on schedule.
+
+To confirm, compare the venv's version with the system's:
+
+```bash
+grep ^version /opt/fsbackup/web/.venv/pyvenv.cfg   # version = 3.12.3
+python3 --version                                  # Python 3.14.4
+```
+
+Fix: rebuild the venv for the new Python and reinstall the dependencies:
+
+```bash
+sudo systemctl stop fsbackup-web
+sudo python3 -m venv --clear /opt/fsbackup/web/.venv
+sudo /opt/fsbackup/web/.venv/bin/pip install -q -r /opt/fsbackup/web/requirements.txt
+sudo systemctl start fsbackup-web
+```
+
+The deploy rsync excludes `web/.venv`, so later updates keep the rebuilt venv.
+Re-running `sudo /opt/fsbackup/web/install.sh` also works: it notices a venv built for a
+different Python and rebuilds it. But the installer is interactive and also re-applies the
+web user's groups and ACLs, and rewrites the systemd unit if you answer yes.
