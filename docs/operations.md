@@ -231,7 +231,9 @@ cat /var/log/fsbackup/fs-orphans.log
 
 **Web UI (recommended)**: the Snapshots page highlights orphan rows in red with a ⚠
 badge and provides an orphan-only filter with bulk-select and a "Delete datasets" action.
-Deletion runs `sudo zfs destroy -r` under the scoped sudoers drop-in.
+Deletion runs `sudo fs-target-rename.sh --class <class> --from <target> --delete`
+(`zfs destroy -r` of that dataset) under the `fsbackup-target-rename` sudoers drop-in. A
+dataset whose id is back in `targets.yml` is no longer an orphan and is refused.
 
 **Command line**: destroy the dataset (and its snapshots) directly. The dataset name is
 the filesystem path with the leading `/` stripped:

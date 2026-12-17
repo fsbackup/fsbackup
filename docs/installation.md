@@ -47,8 +47,9 @@ sudo /home/<user>/fsbackup/bin/fs-install.sh
    `fsbackup`, recorded with `dpkg-statoverride` when a package owns it.
    Logs in the old location used by v2.2 and
    earlier, `/var/lib/fsbackup/log/`, are moved there and the old directory is removed.
-5. Sets up ZFS delegation (`zfs allow`) and two sudoers drop-ins
-   (`fsbackup-zfs-destroy`, `fsbackup-provision`).
+5. Sets up ZFS delegation (`zfs allow`) and three sudoers drop-ins
+   (`fsbackup-provision`, `fsbackup-schedule`, `fsbackup-target-rename`), and removes
+   the `fsbackup-zfs-destroy` drop-in that earlier versions wrote.
 6. Installs and enables the systemd timers.
 7. Applies the schedule from `fsbackup.conf` via `fs-schedule-apply.sh`.
 8. Optionally installs the web UI (`web/install.sh`).
@@ -147,13 +148,19 @@ If you prefer to install by hand, the steps mirror what `fs-install.sh` does:
    ```bash
    sudo zfs allow fsbackup create,snapshot,mount,destroy backup/snapshots
    sudo chown -R fsbackup:fsbackup /backup/snapshots
-   # Web UI orphan-delete and runner auto-provision need these NOPASSWD rules:
-   echo 'fsbackup ALL=(root) NOPASSWD: /usr/sbin/zfs destroy -r backup/snapshots/*/*' \
-     | sudo tee /etc/sudoers.d/fsbackup-zfs-destroy
-   echo 'fsbackup ALL=(root) NOPASSWD: /opt/fsbackup/bin/fs-provision.sh' \
+   # NOPASSWD rules for runner auto-provision ("" = no arguments allowed), web UI
+   # schedule edits, and web UI rename / wipe target + orphan delete:
+   echo 'fsbackup ALL=(root) NOPASSWD: /opt/fsbackup/bin/fs-provision.sh ""' \
      | sudo tee /etc/sudoers.d/fsbackup-provision
-   sudo chmod 0440 /etc/sudoers.d/fsbackup-zfs-destroy /etc/sudoers.d/fsbackup-provision
+   echo 'fsbackup ALL=(root) NOPASSWD: /opt/fsbackup/bin/fs-schedule-set.sh' \
+     | sudo tee /etc/sudoers.d/fsbackup-schedule
+   echo 'fsbackup ALL=(root) NOPASSWD: /opt/fsbackup/utils/fs-target-rename.sh' \
+     | sudo tee /etc/sudoers.d/fsbackup-target-rename
+   sudo chmod 0440 /etc/sudoers.d/fsbackup-{provision,schedule,target-rename}
+   sudo visudo -c
    ```
+   Don't put wildcards in these rules' arguments: sudo-rs (the default `sudo` on
+   Ubuntu 26.04) rejects such a rule and prints a parse error on every `sudo` call.
 
 5. **Systemd units + schedule**:
    ```bash

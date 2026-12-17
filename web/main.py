@@ -231,6 +231,23 @@ def _valid_target_id(s: str) -> bool:
     return bool(s) and _TARGET_ID_RE.match(s) is not None
 
 
+# What `sudo -n` prints when it refuses a command (no matching NOPASSWD rule),
+# as opposed to the command itself failing. Classic sudo says "a password is
+# required" (or "Sorry, user … is not allowed to execute …"); sudo-rs, the
+# default sudo on Ubuntu 26.04, says "I'm sorry <user>. I'm afraid I can't
+# do that" or "interactive authentication is required".
+_SUDO_REFUSED = (
+    "a password is required",
+    "is not allowed to execute",
+    "I'm afraid I can't do that",
+    "interactive authentication is required",
+)
+
+
+def _sudo_refused(output: str) -> bool:
+    return any(s in output for s in _SUDO_REFUSED)
+
+
 # Login throttle state — per client IP (monotonic failure timestamps).
 _login_lock = threading.Lock()
 _login_fails: dict[str, list[float]] = {}
@@ -988,6 +1005,10 @@ async def api_orphans_delete(
     """Delete selected orphan dataset directories and return updated snapshot rows."""
     errors: list[str] = []
     deleted: list[str] = []
+    # Read once per request: a target added to targets.yml after the page was
+    # loaded is no longer an orphan, and its history must not be destroyed.
+    target_ids = _valid_target_ids()
+    script = SCRIPTS_DIR / "utils" / "fs-target-rename.sh"
 
     # Deduplicate paths (multiple snapshot rows may map to the same dataset)
     seen: set[str] = set()
@@ -999,24 +1020,38 @@ async def api_orphans_delete(
         # Safety: must be under SNAPSHOT_ROOT, exactly 2 levels deep (class/target)
         in_allowed = p.is_relative_to(SNAPSHOT_ROOT)
         depth = len(p.parts) - len(SNAPSHOT_ROOT.parts)
-        if not in_allowed or depth != 2:
+        cls, target = p.parent.name, p.name
+        if (not in_allowed or depth != 2
+                or not _valid_target_id(cls) or not _valid_target_id(target)):
             errors.append(f"Refused: {raw_path}")
             continue
-        # ZFS datasets must be destroyed with `zfs destroy -r`, not rmtree.
-        # Dataset name = filesystem path with leading / stripped.
-        # Runs via sudo — see /etc/sudoers.d/fsbackup-zfs-destroy.
-        zfs_dataset = str(p).lstrip("/")
+        if target in target_ids:
+            errors.append(f"{target}: refused — it is a target in targets.yml, not an orphan")
+            continue
+        # ZFS datasets must be destroyed with `zfs destroy -r`, not rmtree, and
+        # that needs root. fs-target-rename.sh --delete destroys
+        # SNAPSHOT_ROOT/<class>/<id> after validating both names, through the
+        # fsbackup-target-rename sudoers drop-in. (Orphan delete used to have
+        # its own `zfs destroy -r <root>/*/*` rule: broader, since `*` also
+        # matches "/", and sudo-rs rejects wildcards in arguments.)
         try:
             r = subprocess.run(
-                ["sudo", "zfs", "destroy", "-r", zfs_dataset],
-                capture_output=True, text=True, timeout=30,
+                ["sudo", "-n", str(script), "--class", cls, "--from", target, "--delete"],
+                capture_output=True, text=True, timeout=300,
             )
+            output = (r.stdout + r.stderr).strip()
             if r.returncode == 0:
                 deleted.append(str(p))
+            elif _sudo_refused(output):
+                errors.append(f"{target}: sudo not permitted — add the fsbackup-target-rename "
+                              "sudoers drop-in (see fs-install.sh)")
             else:
-                errors.append(f"{p.name}: {r.stderr.strip() or r.stdout.strip()}")
+                errors.append(f"{target}: " + (output.splitlines()[-1] if output
+                                               else f"fs-target-rename.sh exited {r.returncode}"))
+        except subprocess.TimeoutExpired:
+            errors.append(f"{target}: fs-target-rename.sh timed out after 300s")
         except Exception as e:
-            errors.append(f"{p.name}: {e}")
+            errors.append(f"{target}: {e}")
 
     # Update orphan metric immediately so alerting reflects the deletion
     if deleted:
@@ -1357,7 +1392,7 @@ async def api_config_schedule(
                         saved += f" (next run {detail})"
                 else:
                     error = output.splitlines()[-1] if output else f"fs-schedule-set.sh exited {r.returncode}"
-                    if "password is required" in output:
+                    if _sudo_refused(output):
                         error = "sudo not permitted — add the fsbackup-schedule sudoers drop-in (see fs-install.sh)"
             except Exception as e:
                 error = str(e)
@@ -2242,7 +2277,7 @@ async def api_rename_target(
                                   f"{to_id}, or the next run will re-create an empty {from_id}.")
                 else:
                     result_msg = f"Wiped history for {from_id}. The next run starts it fresh."
-            elif "password is required" in output:
+            elif _sudo_refused(output):
                 result_msg = "sudo not permitted — add the fsbackup-target-rename sudoers drop-in (see fs-install.sh)"
             else:
                 result_msg = f"fs-target-rename.sh failed (exit {r.returncode})"

@@ -36,7 +36,7 @@ web/          FastAPI + HTMX web UI
 | Logs | `/var/log/fsbackup/` (`LOG_DIR`; fsbackup:fsbackup 0750) |
 | Log rotation | `/etc/logrotate.d/fsbackup` (from `conf/logrotate.fsbackup`) |
 | Node exporter metrics | `/var/lib/prometheus/node-exporter/` (`NODEEXP_DIR`; `root:nodeexp_txt` 3775 + ACL `u:fsbackup:rwx`) |
-| Sudoers drop-in | `/etc/sudoers.d/fsbackup-zfs-destroy` |
+| Sudoers drop-ins | `/etc/sudoers.d/fsbackup-{provision,schedule,target-rename}` (see Privilege Model) |
 
 **ZFS dataset layout:** `backup/snapshots/<class>/<target>`
 - e.g. `backup/snapshots/class1/paperlessngx.db`
@@ -152,10 +152,10 @@ Both Logs tabs open files in `LOG_DIR` only through `_log_fd_open()` (`O_NOFOLLO
 The `fsbackup` user runs most services. Exceptions:
 - `fs-db-export@.service`: `User=root` (needs `docker exec`)
 - `fsbackup-scrub.service`: `User=root` (`zpool scrub` has no delegation). Lock is `/run/fsbackup-scrub.lock` (0600: flock works on a read-only fd, so a readable lock file would let any user make the scrub skip itself), not `/run/lock`, which is world-writable. The unit has `TimeoutStartSec=2d`, so a hung check fails instead of staying active.
-- Orphan dataset deletion in web UI: `sudo zfs destroy -r <dataset>` — allowed via `/etc/sudoers.d/fsbackup-zfs-destroy` (NOPASSWD, scoped to `SNAPSHOT_ROOT/*/*`). Created automatically by `fs-install.sh`.
 - Runner auto-provisioning: `sudo fs-provision.sh` — `/etc/sudoers.d/fsbackup-provision`.
-- Web UI rename target: `sudo fs-target-rename.sh …` — `/etc/sudoers.d/fsbackup-target-rename`.
+- Web UI rename target, and orphan dataset deletion (`fs-target-rename.sh --class <c> --from <id> --delete`, refused when the id is in targets.yml): `sudo fs-target-rename.sh …` — `/etc/sudoers.d/fsbackup-target-rename`. The old `fsbackup-zfs-destroy` drop-in (`zfs destroy -r <root>/*/*`) is gone; `fs-install.sh` removes it.
 - Web UI schedule edits: `sudo fs-schedule-set.sh <KEY> <OnCalendar>` — `/etc/sudoers.d/fsbackup-schedule`. `fsbackup.conf` is sourced as root, so the script validates key + value itself.
+- Sudoers rules: never put wildcards in a command's arguments. sudo-rs (default `sudo` on Ubuntu 26.04) rejects the rule, ignores it and prints a parse error on every sudo call, and in classic sudo `*` also matches `/` and spaces. Scope the rule to a script that validates its own arguments. The web UI recognizes a refusal with `_sudo_refused()` (both sudo implementations' messages).
 
 ---
 
